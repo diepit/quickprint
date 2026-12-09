@@ -111,9 +111,10 @@ export class Preview {
       return;
     }
     const token = this.#token;
-    const box = this.#canvas.parentElement.getBoundingClientRect();
-    const maxWidth = Math.max(box.width - 2 * PADDING, 50);
-    const maxHeight = Math.max(box.height - 2 * PADDING, 50);
+    // clientWidth/Height tính theo px bố cục; getBoundingClientRect thì đã nhân zoom CSS nên trang vẽ ra bị to quá khung.
+    const box = this.#canvas.parentElement;
+    const maxWidth = Math.max(box.clientWidth - 2 * PADDING, 50);
+    const maxHeight = Math.max(box.clientHeight - 2 * PADDING, 50);
     // Vẽ theo mật độ điểm ảnh thật của màn hình (125%, 150%...) để chữ không bị mờ.
     const ratio = window.devicePixelRatio || 1;
     const canvas = this.#canvas;

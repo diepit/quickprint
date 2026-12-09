@@ -106,6 +106,57 @@
         font-weight: 600;
         text-decoration: none;
       }
+
+      /* Ảnh minh hoạ: khung đỏ đánh số trên ảnh khớp với danh sách chú thích bên dưới. */
+      .shot {
+        margin: 12px 0 4px;
+      }
+
+      .shot img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+      }
+
+      .shots-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        align-items: start;
+      }
+
+      .legend {
+        margin: 8px 0 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: mark;
+        font-size: 14px;
+      }
+
+      .legend li {
+        position: relative;
+        margin-bottom: 4px;
+        padding-left: 30px;
+        counter-increment: mark;
+      }
+
+      .legend li::before {
+        content: counter(mark);
+        position: absolute;
+        top: 1px;
+        left: 0;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #e11d1d;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 22px;
+        text-align: center;
+      }
     </style>
   </head>
   <body>
@@ -139,6 +190,16 @@
           <li>Nếu không thấy hộp cài: trên Edge bấm <b>···</b> → <b>Ứng dụng</b> → <b>Cài đặt trang web này dưới dạng
             ứng dụng</b>; trên Chrome bấm biểu tượng cài đặt ở cuối thanh địa chỉ.</li>
         </ul>
+        <figure class="shot">
+          <img src="guide/1-chon-thu-muc.jpg" alt="Thanh trên cùng của QuickPrint" width="1524" height="144" loading="lazy" />
+          <figcaption>
+            <ol class="legend">
+            <li>Ô <b>Chọn thư mục tài liệu</b>: bấm vào để chọn thư mục (xem mục 2).</li>
+            <li>Nút <b>Cài app</b>: cài QuickPrint thành app có biểu tượng ngoài Desktop.</li>
+            <li>Nút <b>Hướng dẫn</b>: mở trang này.</li>
+            </ol>
+          </figcaption>
+        </figure>
       </section>
 
       <section>
@@ -151,6 +212,16 @@
         </ol>
         <p>Nút <b>Đổi thư mục</b> để chọn thư mục khác, nút quét lại khi vừa chép thêm file, nút <b>✕</b> để đóng thư
           mục (hàng đợi vẫn giữ nguyên).</p>
+        <figure class="shot">
+          <img src="guide/2-thu-muc-da-chon.jpg" alt="Ô thư mục sau khi đã chọn" width="924" height="70" loading="lazy" />
+          <figcaption>
+            <ol class="legend">
+            <li><b>Đổi thư mục</b>: chọn thư mục khác.</li>
+            <li><b>Quét lại</b>: cập nhật danh sách khi vừa chép thêm hoặc xoá file trong thư mục.</li>
+            <li><b>Đóng thư mục</b>: xoá danh sách file, hàng đợi vẫn giữ nguyên.</li>
+            </ol>
+          </figcaption>
+        </figure>
       </section>
 
       <section>
@@ -166,6 +237,17 @@
           <li>Danh sách chỉ hiện 200 file đầu để máy không bị chậm. Gõ thêm chữ để lọc ra file cần tìm.</li>
           <li>Bấm tiêu đề cột <b>Tên file</b> hoặc <b>Loại</b> để sắp xếp, bấm lại để đảo chiều.</li>
         </ul>
+        <figure class="shot">
+          <img src="guide/3-tim-va-them.jpg" alt="Tìm file và thêm vào hàng đợi" width="776" height="378" loading="lazy" />
+          <figcaption>
+            <ol class="legend">
+            <li>Ô tìm: gõ vài chữ trong tên file, không cần dấu.</li>
+            <li>File đang chọn (dùng phím mũi tên hoặc bấm chuột).</li>
+            <li>Nút <b>Thêm</b>: đưa file đang chọn sang hàng đợi (hoặc bấm Enter, bấm đúp).</li>
+            <li>Nút <b>Thêm tất cả N file vào hàng đợi in</b>: thêm mọi file khớp ô tìm.</li>
+            </ol>
+          </figcaption>
+        </figure>
       </section>
 
       <section>
@@ -178,12 +260,43 @@
           <li>Nút <b>Bỏ ra</b>, nút <b>Xoá</b> hoặc phím <kbd>Delete</kbd> để bỏ các dòng đang chọn.
             <b>Xoá hết</b> để làm trống hàng đợi.</li>
         </ul>
+        <figure class="shot">
+          <img src="guide/4-hang-doi.jpg" alt="Hàng đợi in" width="715" height="555" loading="lazy" />
+          <figcaption>
+            <ol class="legend">
+            <li>Ô tick ở tiêu đề: tick hoặc bỏ tick tất cả.</li>
+            <li>Ô tick từng file: bỏ tick thì file đó không được in (dòng mờ đi).</li>
+            <li><b>− 1 bản</b> / <b>+ 1 bản</b>: đổi số bản của các dòng đang chọn.</li>
+            <li>Mũi tên lên, xuống: đổi thứ tự in.</li>
+            <li><b>Xoá</b> các dòng đang chọn, <b>Xoá hết</b> để làm trống hàng đợi.</li>
+            </ol>
+          </figcaption>
+        </figure>
       </section>
 
       <section>
         <h2>5. Xem trước</h2>
         <p>Khung xem trước mặc định ẩn để danh sách rộng hơn. Bấm dải <b>« Xem trước</b> ở mép phải để mở, bấm
           <b>»</b> để ẩn lại. App nhớ lựa chọn này cho lần sau.</p>
+        <div class="shots-2">
+          <figure class="shot">
+            <img src="guide/5-mo-xem-truoc.jpg" alt="Dải mở khung xem trước" width="768" height="550" loading="lazy" />
+            <figcaption>
+              <ol class="legend">
+              <li>Dải <b>« Xem trước</b>: bấm để mở khung xem trước.</li>
+              </ol>
+            </figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="guide/6-khung-xem-truoc.jpg" alt="Khung xem trước đang mở" width="430" height="550" loading="lazy" />
+            <figcaption>
+              <ol class="legend">
+              <li>Nút <b>»</b>: ẩn khung xem trước.</li>
+              <li>Trang trước, trang sau (với file nhiều trang).</li>
+              </ol>
+            </figcaption>
+          </figure>
+        </div>
       </section>
 
       <section>
@@ -204,6 +317,25 @@
             <b>In phần tiếp theo</b> trên thanh thông báo. Nút <b>Xoá N file đã in khỏi hàng đợi</b> để dọn các file
             đã in.</li>
         </ol>
+        <figure class="shot">
+          <img src="guide/7-nut-in.jpg" alt="Hai nút ở góc dưới bên phải" width="534" height="97" loading="lazy" />
+          <figcaption>
+            <ol class="legend">
+            <li><b>Xem bản in</b>: xem toàn bộ các trang sẽ in.</li>
+            <li><b>In các file đã tick</b>: bắt đầu in.</li>
+            </ol>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="guide/8-hop-nhac-in.jpg" alt="Hộp nhắc trước khi in" width="634" height="407" loading="lazy" />
+          <figcaption>
+            <ol class="legend">
+            <li>Trong hộp thoại in của trình duyệt, chọn khổ giấy <b>A4</b>.</li>
+            <li>Chọn tỉ lệ <b>Vừa với trang</b> (trong "Tùy chọn khác").</li>
+            <li>Bấm <b>In</b> để mở hộp thoại in của trình duyệt.</li>
+            </ol>
+          </figcaption>
+        </figure>
       </section>
 
       <section class="warn">
