@@ -822,6 +822,73 @@ dialog::backdrop {
   white-space: pre-line;
 }
 
+/* Hộp nhắc trước khi in: hai mục phải chỉnh trong hộp thoại in của trình duyệt. */
+#print-check h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+#print-check p {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+
+.print-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding-left: 22px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.print-steps mark {
+  padding: 1px 6px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.print-steps .muted {
+  color: var(--muted);
+}
+
+#print-check .print-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.print-warn .i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+#print-check-note {
+  white-space: pre-line;
+}
+
+#print-check-go {
+  min-width: 120px;
+  font-weight: 600;
+}
+
 .ask-buttons {
   display: flex;
   justify-content: flex-end;

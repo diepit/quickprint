@@ -808,6 +808,36 @@ const printChunk = async index => {
   }
 };
 
+const PRINT_CHECK_KEY = 'quickprint.skipPrintCheck';
+
+/**
+ * Hỏi trước khi in, kèm nhắc chọn khổ A4 và tỉ lệ "Vừa với trang": trang web không tự chỉnh được hộp thoại in,
+ * mà máy in để khổ Letter, tỉ lệ Mặc định thì trình duyệt in nguyên cỡ và cắt mất ~18 mm cuối mỗi trang A4.
+ */
+const askPrint = (title, note) =>
+  new Promise(resolve => {
+    const dialog = $('print-check');
+    $('print-check-title').textContent = title;
+    $('print-check-steps').hidden = localStorage.getItem(PRINT_CHECK_KEY) === '1';
+    $('print-check-skip').checked = false;
+    $('print-check-note').textContent = note;
+    $('print-check-note').hidden = note === '';
+    dialog.returnValue = '';
+    dialog.addEventListener(
+      'close',
+      () => {
+        const go = dialog.returnValue === 'print';
+        if (go && $('print-check-skip').checked) {
+          localStorage.setItem(PRINT_CHECK_KEY, '1');
+        }
+        resolve(go);
+      },
+      { once: true },
+    );
+    dialog.showModal();
+    $('print-check-go').focus();
+  });
+
 const printAll = async () => {
   if (state.busy || !(await ensureChecked())) {
     return;
@@ -815,14 +845,11 @@ const printAll = async () => {
   const items = queue.checkedItems();
   const { copies } = queue.summary();
   const chunks = splitIntoChunks(items);
-  let message =
-    `In ${items.length} file (${copies} bản)?\n\n` +
-    'Hộp thoại in của trình duyệt sẽ hiện ra: chọn máy in, khổ giấy A4 (mục "Khổ giấy" / "Paper size"), ' +
-    'in 1 mặt rồi bấm In. Trình duyệt nhớ các lựa chọn này cho lần sau.';
-  if (chunks.length > 1) {
-    message += `\n\nCó hơn ${PRINT_CHUNK} file nên sẽ in thành ${chunks.length} lần, mỗi lần tối đa ${PRINT_CHUNK} file.`;
-  }
-  if (!(await confirmYes(message, 'In'))) {
+  const note =
+    chunks.length > 1
+      ? `Có hơn ${PRINT_CHUNK} file nên sẽ in thành ${chunks.length} lần, mỗi lần tối đa ${PRINT_CHUNK} file.`
+      : '';
+  if (!(await askPrint(`In ${items.length} file (${copies} bản)?`, note))) {
     return;
   }
   hidePrintBar();

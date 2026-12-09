@@ -207,7 +207,7 @@
     <footer class="footer">
       <div class="footer-text">
         <span id="status" class="status" role="status" aria-live="polite"></span>
-        <span class="hint">In khổ A4, 1 mặt. Chọn máy in trong hộp thoại in của trình duyệt.</span>
+        <span class="hint">In khổ A4, 1 mặt. Trong hộp thoại in, chọn khổ giấy A4 và tỉ lệ "Vừa với trang".</span>
       </div>
       <button type="button" id="review" class="big">
         <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#eye" /></svg>
@@ -218,6 +218,40 @@
         <span class="label">In các file đã tick</span>
       </button>
     </footer>
+
+    <dialog id="print-check" aria-labelledby="print-check-title">
+      <form method="dialog">
+        <h2 id="print-check-title"></h2>
+        <div id="print-check-steps">
+          <p>Hộp thoại in của trình duyệt sẽ hiện ra. Trước khi bấm In, kiểm tra 2 mục sau:</p>
+          <ol class="print-steps">
+            <li>
+              <strong>Khổ giấy</strong> <span class="muted">(Paper size)</span>: chọn <mark>A4</mark>
+            </li>
+            <li>
+              <strong>Tỉ lệ</strong> <span class="muted">(Scale)</span>: chọn <mark>Vừa với trang</mark>
+              <span class="muted">(Fit to page)</span>. Mục này nằm trong "Tùy chọn khác" (More settings).
+            </li>
+          </ol>
+          <p class="print-warn">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#warning" /></svg>
+            <span>Nếu để khổ Letter hoặc tỉ lệ Mặc định, phần cuối mỗi trang có thể bị cắt mất (chữ ký, con dấu…).</span>
+          </p>
+          <label class="check-line">
+            <input type="checkbox" id="print-check-skip" />
+            Máy in đã để sẵn A4 và Vừa với trang, lần sau không cần nhắc
+          </label>
+        </div>
+        <p id="print-check-note" hidden></p>
+        <div class="ask-buttons">
+          <button type="submit" value="print" class="primary" id="print-check-go">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#printer" /></svg>
+            In
+          </button>
+          <button type="submit" value="cancel">Huỷ</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="ask">
       <form method="dialog">

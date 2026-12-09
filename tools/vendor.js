@@ -64,6 +64,7 @@ const icons = [
   'file-magnifying-glass',
   'info',
   'download-simple',
+  'warning',
 ];
 const symbols = icons.map(name => {
   const svg = readFileSync(join(nm, '@phosphor-icons/core/assets/regular', `${name}.svg`), 'utf8');
