@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>QuickPrint by Vanh</title>
+    <meta name="description" content="Tìm và in tài liệu PDF/ảnh hàng loạt từ một thư mục trên máy." />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <!-- Giải mã TIFF: thư viện dạng script thường (không phải module), tự gắn vào window.UTIF. -->
+    <script src="vendor/utif/pako_inflate.min.js" defer></script>
+    <script src="vendor/utif/UTIF.js" defer></script>
+    <script src="js/app.js" type="module"></script>
+  </head>
+  <body>
+    <div id="unsupported" class="unsupported" hidden>
+      <h1>QuickPrint cần trình duyệt Microsoft Edge hoặc Google Chrome</h1>
+      <p>Trình duyệt này không cho trang web đọc thư mục trên máy. Hãy mở lại đường dẫn này bằng Edge (có sẵn trên Windows) hoặc Chrome.</p>
+    </div>
+
+    <header class="topbar">
+      <div class="brand">
+        <img src="icons/icon-192.png" alt="" width="28" height="28" />
+        <span class="brand-name">QuickPrint<small>by Vanh</small></span>
+      </div>
+
+      <div class="folder-chip none">
+        <button type="button" id="choose-folder" class="folder-pick" title="Chọn thư mục chứa tài liệu cần in">
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#folder-open" /></svg>
+          <span id="folder-name" class="folder-name">Chọn thư mục tài liệu</span>
+          <span class="folder-change">Đổi thư mục</span>
+        </button>
+        <button type="button" id="rescan" class="ghost icon-only" title="Quét lại thư mục" aria-label="Quét lại thư mục" hidden>
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#arrow-clockwise" /></svg>
+        </button>
+        <button type="button" id="close-folder" class="ghost icon-only" title="Đóng thư mục và xoá danh sách file" aria-label="Đóng thư mục" hidden>
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#x" /></svg>
+        </button>
+      </div>
+
+      <button type="button" id="reopen-folder" class="primary" hidden>
+        <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#lock-open" /></svg>
+        <span class="label"></span>
+      </button>
+    </header>
+
+    <main class="panes">
+      <section class="pane card" aria-labelledby="results-title">
+        <div class="search-box">
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#magnifying-glass" /></svg>
+          <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Tìm theo tên file, không cần dấu" aria-label="Tìm file" aria-describedby="search-help" />
+        </div>
+        <p id="search-help" class="search-help">Enter: chọn kết quả · Enter lần nữa: thêm vào hàng đợi · Esc: xoá ô tìm</p>
+        <div class="pane-head">
+          <h2 id="results-title">Danh sách file</h2>
+          <button type="button" id="add-all" class="soft" disabled>
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#plus" /></svg>
+            <span class="label">Thêm tất cả vào hàng đợi in</span>
+          </button>
+        </div>
+        <div class="table-wrap" id="results-wrap">
+          <table class="grid" id="results-table" tabindex="0" role="grid" aria-multiselectable="true" aria-labelledby="results-title">
+            <thead>
+              <tr>
+                <th><button type="button" class="sort" data-sort="name">Tên file</button></th>
+                <th class="col-kind"><button type="button" class="sort" data-sort="kind">Loại</button></th>
+              </tr>
+            </thead>
+            <tbody id="results"></tbody>
+          </table>
+          <div class="empty">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#file-magnifying-glass" /></svg>
+            <p id="results-empty" aria-live="polite"></p>
+          </div>
+        </div>
+        <p id="results-more" class="results-more" role="status" hidden></p>
+      </section>
+
+      <div class="arrows">
+        <button type="button" id="add-selected" class="arrow" title="Thêm các file đang chọn vào hàng đợi">
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#arrow-right" /></svg>
+          <span class="label">Thêm</span>
+        </button>
+        <button type="button" id="remove-selected" class="arrow" title="Bỏ các dòng đang chọn khỏi hàng đợi">
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#arrow-left" /></svg>
+          <span class="label">Bỏ ra</span>
+        </button>
+      </div>
+
+      <section class="pane card" aria-labelledby="queue-title">
+        <div class="pane-head">
+          <h2 id="queue-title">Hàng đợi in</h2>
+        </div>
+        <div class="table-wrap" id="queue-wrap">
+          <table class="grid" id="queue-table" tabindex="0" role="grid" aria-multiselectable="true" aria-labelledby="queue-title">
+            <thead>
+              <tr>
+                <th class="col-check">
+                  <input type="checkbox" id="toggle-all" title="Tick hoặc bỏ tick tất cả" aria-label="In tất cả file trong hàng đợi" disabled />
+                </th>
+                <th class="col-idx">#</th>
+                <th><button type="button" class="sort" data-queue-sort="name">Tên file</button></th>
+                <th class="col-kind"><button type="button" class="sort" data-queue-sort="kind">Loại</button></th>
+                <th class="col-copies">Bản</th>
+              </tr>
+            </thead>
+            <tbody id="queue"></tbody>
+          </table>
+          <div class="empty">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#tray" /></svg>
+            <p>Hàng đợi đang trống.<br />Bấm đúp một file bên trái, hoặc chọn rồi bấm "Thêm".</p>
+          </div>
+        </div>
+        <div class="pane-foot">
+          <div class="group" role="group" aria-label="Thứ tự">
+            <button type="button" id="move-up" class="icon-only" title="Đưa lên" aria-label="Đưa lên">
+              <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#arrow-up" /></svg>
+            </button>
+            <button type="button" id="move-down" class="icon-only" title="Đưa xuống" aria-label="Đưa xuống">
+              <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#arrow-down" /></svg>
+            </button>
+          </div>
+          <div class="group" role="group" aria-label="Số bản">
+            <button type="button" id="copies-down" title="Bớt 1 bản" aria-label="Bớt 1 bản">
+              <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#minus" /></svg>
+              <span class="label">1 bản</span>
+            </button>
+            <button type="button" id="copies-up" title="Thêm 1 bản" aria-label="Thêm 1 bản">
+              <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#plus" /></svg>
+              <span class="label">1 bản</span>
+            </button>
+          </div>
+          <span class="spacer"></span>
+          <button type="button" id="remove" class="danger">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#trash" /></svg>
+            <span class="label">Xoá</span>
+          </button>
+          <button type="button" id="clear" class="danger">Xoá hết</button>
+        </div>
+      </section>
+
+      <section class="pane card preview-pane" aria-labelledby="preview-title">
+        <div class="pane-head">
+          <h2 id="preview-title">Xem trước</h2>
+        </div>
+        <div class="preview-box">
+          <canvas id="preview-canvas" width="0" height="0"></canvas>
+          <div id="preview-empty" class="empty preview-empty">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#eye" /></svg>
+            <p>Chọn một file để xem trước.</p>
+          </div>
+          <p id="preview-error" class="preview-error" hidden></p>
+        </div>
+        <div class="pane-foot">
+          <button type="button" id="page-prev" class="icon-only" title="Trang trước" aria-label="Trang trước">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#caret-left" /></svg>
+          </button>
+          <span id="page-label" class="page-label"></span>
+          <button type="button" id="page-next" class="icon-only" title="Trang sau" aria-label="Trang sau">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#caret-right" /></svg>
+          </button>
+          <span class="spacer"></span>
+          <button type="button" id="open-file" class="ghost">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#arrow-square-out" /></svg>
+            <span class="label">Mở file</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <div id="print-bar" class="print-bar" role="status" hidden>
+      <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#info" /></svg>
+      <span id="print-bar-text"></span>
+      <span class="spacer"></span>
+      <button type="button" id="print-next" class="primary" hidden>
+        <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#printer" /></svg>
+        <span class="label"></span>
+      </button>
+      <button type="button" id="forget-printed"></button>
+      <button type="button" id="close-print-bar" class="ghost">Đóng</button>
+    </div>
+
+    <footer class="footer">
+      <div class="footer-text">
+        <span id="status" class="status" role="status" aria-live="polite"></span>
+        <span class="hint">In khổ A4, 1 mặt. Chọn máy in trong hộp thoại in của trình duyệt.</span>
+      </div>
+      <button type="button" id="review" class="big">
+        <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#eye" /></svg>
+        <span class="label">Xem bản in</span>
+      </button>
+      <button type="button" id="print" class="big primary">
+        <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#printer" /></svg>
+        <span class="label">In các file đã tick</span>
+      </button>
+    </footer>
+
+    <dialog id="ask">
+      <form method="dialog">
+        <p id="ask-message"></p>
+        <div id="ask-buttons" class="ask-buttons"></div>
+      </form>
+    </dialog>
+  </body>
+</html>

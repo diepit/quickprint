@@ -1,0 +1,80 @@
+// Chọn và đọc thư mục trên máy bằng File System Access API (Edge/Chrome). File chỉ được đọc tại chỗ,
+// không tải lên đâu. Thư mục đã chọn được nhớ trong IndexedDB để lần sau mở lại không phải tìm lại.
+import { compareByName, isSupported, makeEntry } from './catalog.js';
+
+const DB_NAME = 'quickprint';
+const STORE = 'settings';
+const FOLDER_KEY = 'folder';
+
+export const isFolderAccessSupported = () => typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+
+const openDb = () =>
+  new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+const withStore = async (mode, action) => {
+  const db = await openDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE, mode);
+      const request = action(transaction.objectStore(STORE));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+};
+
+/** Không lưu được (trình duyệt ẩn danh, bộ nhớ đầy) thì lần sau chọn lại thư mục, không đáng báo lỗi. */
+const quietly = async (promise, fallback) => {
+  try {
+    return await promise;
+  } catch {
+    return fallback;
+  }
+};
+
+export const loadSavedFolder = () => quietly(withStore('readonly', store => store.get(FOLDER_KEY)), undefined);
+
+export const forgetFolder = () => quietly(withStore('readwrite', store => store.delete(FOLDER_KEY)), undefined);
+
+/** Hiện hộp thoại chọn thư mục; trả về null khi người dùng bấm Huỷ. */
+export const pickFolder = async () => {
+  try {
+    // `id` để lần sau hộp thoại mở đúng chỗ đã chọn lần trước.
+    const handle = await window.showDirectoryPicker({ id: 'quickprint', mode: 'read' });
+    await quietly(
+      withStore('readwrite', store => store.put(handle, FOLDER_KEY)),
+      undefined,
+    );
+
+    return handle;
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      return null;
+    }
+    throw error;
+  }
+};
+
+/** 'granted' khi đọc được ngay; 'prompt' khi phải bấm nút để trình duyệt hỏi lại quyền (phải do người dùng bấm). */
+export const folderPermission = handle => handle.queryPermission({ mode: 'read' });
+
+export const requestFolderPermission = async handle => (await handle.requestPermission({ mode: 'read' })) === 'granted';
+
+/** Danh sách file hỗ trợ trong thư mục (không vào thư mục con), đã sắp theo tên. */
+export const scanFolder = async handle => {
+  const entries = [];
+  for await (const [name, child] of handle.entries()) {
+    if (child.kind === 'file' && isSupported(name)) {
+      entries.push(makeEntry(name, child, handle.name));
+    }
+  }
+
+  return entries.sort(compareByName);
+};

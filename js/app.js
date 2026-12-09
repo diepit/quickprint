@@ -1,0 +1,894 @@
+// Nối giao diện với các phần logic: danh sách file + tìm kiếm | hàng đợi in | xem trước | in.
+import { search, sortEntries } from './catalog.js';
+import {
+  folderPermission,
+  forgetFolder,
+  isFolderAccessSupported,
+  loadSavedFolder,
+  pickFolder,
+  requestFolderPermission,
+  scanFolder,
+} from './folder.js';
+import { convertToPng } from './images.js';
+import { openPendingTab, pdfBlob, printPdf, showInTab } from './output.js';
+import { rasterizePdf } from './pdf-raster.js';
+import { Preview } from './preview.js';
+import { JobError, PRINT_CHUNK, buildJob, splitIntoChunks } from './print-job.js';
+import { MAX_COPIES, PrintQueue } from './queue.js';
+import { RowSelection } from './selection.js';
+
+// Giới hạn số dòng vẽ ra để máy yếu không bị khựng khi chưa gõ gì; gõ thêm để lọc.
+const MAX_ROWS = 200;
+// Từ mức này trở lên thì nhắc người dùng chia nhỏ đợt in.
+const BIG_BATCH = 200;
+// Hộp thoại báo file trùng chỉ liệt kê chừng này tên, còn lại gộp thành "… và N file khác".
+const DUP_LIST_LIMIT = 8;
+const SEARCH_DELAY_MS = 180;
+const SELECT_HINT = 'Chọn dòng trong hàng đợi trước (giữ Ctrl/Shift để chọn nhiều).';
+
+const $ = id => document.getElementById(id);
+
+const state = {
+  folder: null,
+  entries: [],
+  hits: [],
+  shown: [],
+  sort: { column: 'name', desc: false },
+  scanToken: 0,
+  busy: false,
+  searchTimer: 0,
+  /** Lời nhắc cho khung danh sách khi còn trống mà đã có thư mục: đang quét, quét lỗi, chờ cấp quyền. */
+  folderNote: '',
+  /** Đợt in đang dở: các phần (mỗi phần tối đa PRINT_CHUNK file), số phần đã mở hộp thoại in, số phần đã xoá. */
+  printRun: null,
+};
+const queue = new PrintQueue();
+
+const setStatus = text => {
+  $('status').textContent = text;
+};
+
+// ---------- hộp thoại ----------
+
+/** Hộp thoại có nhiều nút; trả về `value` của nút được bấm. Esc trả về nút có `cancel`. */
+const ask = (message, buttons) =>
+  new Promise(resolve => {
+    const dialog = $('ask');
+    $('ask-message').textContent = message;
+    const box = $('ask-buttons');
+    box.replaceChildren(
+      ...buttons.map((button, index) => {
+        const element = document.createElement('button');
+        element.type = 'submit';
+        element.value = String(index);
+        element.textContent = button.label;
+        if (button.primary) {
+          element.className = 'primary';
+        }
+        if (button.focus) {
+          element.dataset.focus = '';
+        }
+
+        return element;
+      }),
+    );
+    dialog.returnValue = '';
+    dialog.addEventListener(
+      'close',
+      () => {
+        // Esc để returnValue rỗng; Number('') là 0 (nút đầu = nút đồng ý), nên phải xét riêng.
+        const value = dialog.returnValue;
+        const chosen = (value === '' ? undefined : buttons[Number(value)]) ?? buttons.find(button => button.cancel);
+        resolve(chosen?.value ?? null);
+      },
+      { once: true },
+    );
+    dialog.showModal();
+    (box.querySelector('[data-focus]') ?? box.querySelector('.primary'))?.focus();
+  });
+
+/** `danger`: việc không hoàn tác được, nên con trỏ đứng sẵn ở nút Huỷ (Enter lỡ tay không làm gì). */
+const confirmYes = (message, yes = 'Đồng ý', { danger = false } = {}) =>
+  ask(message, [
+    { label: yes, value: true, primary: true },
+    { label: 'Huỷ', value: false, cancel: true, focus: danger },
+  ]);
+
+const info = message => ask(message, [{ label: 'OK', value: true, primary: true, cancel: true }]);
+
+const errorText = error => (error instanceof JobError ? error.message : `Lỗi không mong muốn: ${error.message}`);
+
+// ---------- bảng ----------
+
+const makeRow = (id, cells) => {
+  const row = document.createElement('tr');
+  row.id = id;
+  row.setAttribute('aria-selected', 'false');
+  for (const cell of cells) {
+    row.append(cell);
+  }
+
+  return row;
+};
+
+/** Nút có icon: chỉ đổi phần chữ, giữ nguyên icon. */
+const setLabel = (id, text) => {
+  $(id).querySelector('.label').textContent = text;
+};
+
+/** Tiêu đề khung kèm ô số đếm nhỏ bên cạnh. */
+const setHeading = (id, title, count) => {
+  const badge = document.createElement('span');
+  badge.className = 'count';
+  badge.textContent = count;
+  $(id).replaceChildren(title, ...(count ? [' ', badge] : []));
+};
+
+const textCell = (text, className) => {
+  const cell = document.createElement('td');
+  cell.textContent = text;
+  // Tên dài bị cắt bằng "…": rê chuột vào để xem đủ.
+  cell.title = text;
+  if (className) {
+    cell.className = className;
+  }
+
+  return cell;
+};
+
+const preview = new Preview($('preview-canvas'), ({ title, pageLabel, error }) => {
+  $('preview-title').textContent = title ? `Xem trước: ${title}` : 'Xem trước';
+  $('page-label').textContent = pageLabel;
+  $('preview-error').textContent = error ?? '';
+  $('preview-error').hidden = !error;
+  $('preview-empty').hidden = Boolean(title) || Boolean(error);
+});
+
+const results = new RowSelection($('results-table'), {
+  onChange: () => {
+    const entry = state.shown[results.cursor];
+    if (entry) {
+      preview.show(entry);
+    }
+  },
+  onActivate: () => addSelected(),
+});
+
+const queueSelection = new RowSelection($('queue-table'), {
+  onChange: () => {
+    const item = queue.items[queueSelection.cursor];
+    if (item) {
+      preview.show(item.entry);
+    }
+  },
+  onActivate: () => {},
+  // Bấm ô tick của một dòng trong nhóm đang chọn: giữ nguyên vùng chọn để tick/bỏ tick cả nhóm.
+  ignorePointer: (event, index) => event.target.matches('input') && queueSelection.selected.has(index),
+});
+
+// ---------- thư mục ----------
+
+const showFolder = handle => {
+  $('folder-name').textContent = handle ? handle.name : 'Chọn thư mục tài liệu';
+  $('close-folder').hidden = !handle;
+  $('rescan').hidden = !handle;
+  // Chưa có thư mục thì cả ô thư mục được tô nổi: đó là việc đầu tiên cần làm.
+  document.querySelector('.folder-chip').classList.toggle('none', !handle);
+  $('reopen-folder').hidden = true;
+};
+
+/** `quiet`: lúc mở app thì lỗi chỉ báo ở dòng trạng thái (ổ mạng/USB chưa sẵn sàng là chuyện thường). */
+const startScan = async (handle, quiet = false) => {
+  state.folder = handle;
+  showFolder(handle);
+  setStatus('Đang quét thư mục…');
+  state.folderNote = 'Đang quét thư mục…';
+  refreshResults();
+  const token = ++state.scanToken;
+  try {
+    const entries = await scanFolder(handle);
+    // Người dùng đã đóng thư mục hoặc chọn thư mục khác trong lúc quét: bỏ kết quả cũ.
+    if (token !== state.scanToken) {
+      return;
+    }
+    state.entries = sortEntries(entries, state.sort.column, state.sort.desc);
+    state.folderNote = '';
+    setStatus(`Đã quét ${entries.length} file.`);
+    refreshResults();
+  } catch (error) {
+    if (token !== state.scanToken) {
+      return;
+    }
+    state.folderNote =
+      'Chưa đọc được thư mục này. Bấm nút quét lại cạnh tên thư mục khi ổ đĩa sẵn sàng, hoặc chọn thư mục khác.';
+    refreshResults();
+    if (quiet) {
+      setStatus('Không mở được thư mục đã lưu. Bấm "Quét lại" khi ổ đĩa sẵn sàng, hoặc chọn thư mục khác.');
+
+      return;
+    }
+    setStatus('Quét thất bại.');
+    await info(`Không đọc được thư mục:\n${error.message}`);
+  }
+};
+
+const chooseFolder = async () => {
+  try {
+    const handle = await pickFolder();
+    if (handle) {
+      await startScan(handle);
+    }
+  } catch (error) {
+    await info(`Không mở được thư mục:\n${error.message}`);
+  }
+};
+
+/** Hộp quyền của trình duyệt không đổi được giao diện, nên báo trước người dùng sẽ thấy gì và nên bấm gì. */
+const PERMISSION_HINT =
+  'Ngay sau đó trình duyệt sẽ hiện một hộp nhỏ ngay dưới thanh địa chỉ để hỏi quyền xem file. ' +
+  'Hãy bấm "Allow on every visit" (Cho phép mỗi lần truy cập) để lần sau không bị hỏi lại. ' +
+  'Nếu không có nút đó thì bấm "Allow" (Cho phép).';
+
+const ensurePermission = async handle => {
+  if ((await folderPermission(handle)) === 'granted') {
+    return true;
+  }
+  const go = await confirmYes(`Cho phép đọc lại thư mục "${handle.name}"?\n\n${PERMISSION_HINT}`, 'Tiếp tục');
+
+  // Bấm nút trong hộp của app cũng là một lần bấm của người dùng, nên trình duyệt cho phép hỏi quyền ngay sau đó.
+  return go && requestFolderPermission(handle);
+};
+
+const rescan = async () => {
+  if (!state.folder) {
+    await chooseFolder();
+
+    return;
+  }
+  if (await ensurePermission(state.folder)) {
+    await startScan(state.folder);
+  }
+};
+
+const closeFolder = async () => {
+  state.scanToken += 1; // lần quét đang chạy dở (nếu có) sẽ bị bỏ qua khi xong
+  state.folder = null;
+  state.folderNote = '';
+  state.entries = [];
+  await forgetFolder();
+  showFolder(null);
+  $('search').value = '';
+  refreshResults();
+  preview.clear();
+  const note = queue.items.length > 0 ? ` Hàng đợi vẫn giữ ${queue.items.length} file.` : '';
+  setStatus(`Đã đóng thư mục.${note}`);
+};
+
+// ---------- danh sách file & tìm kiếm ----------
+
+const updateResultHeadings = () => {
+  for (const button of document.querySelectorAll('[data-sort]')) {
+    const column = button.dataset.sort;
+    const title = column === 'kind' ? 'Loại' : 'Tên file';
+    const arrow = state.sort.desc ? ' ▼' : ' ▲';
+    button.textContent = column === state.sort.column ? title + arrow : title;
+  }
+};
+
+const refreshResults = () => {
+  clearTimeout(state.searchTimer);
+  state.searchTimer = 0;
+  state.hits = search(state.entries, $('search').value);
+  state.shown = state.hits.slice(0, MAX_ROWS);
+  const rows = state.shown.map((entry, index) =>
+    makeRow(`r-${index}`, [textCell(entry.name), textCell(entry.kind, 'col-kind')]),
+  );
+  $('results').replaceChildren(...rows);
+  results.reset();
+  const hidden = state.hits.length > state.shown.length;
+  const count = hidden ? `${state.shown.length}/${state.hits.length}` : String(state.hits.length);
+  setHeading('results-title', 'Danh sách file', state.entries.length > 0 ? count : '');
+  $('results-more').textContent = `Chỉ hiện ${state.shown.length} file đầu tiên. Gõ thêm chữ vào ô tìm để lọc.`;
+  $('results-more').hidden = !hidden;
+  const addAllText = state.hits.length > 0 ? `Thêm tất cả ${state.hits.length} file` : 'Thêm tất cả';
+  setLabel('add-all', `${addAllText} vào hàng đợi in`);
+  $('add-all').disabled = state.hits.length === 0;
+  $('results-empty').textContent = resultsEmptyText();
+};
+
+const resultsEmptyText = () => {
+  if (!state.folder) {
+    return 'Bấm vào ô "Chọn thư mục tài liệu" ở trên cùng để bắt đầu.';
+  }
+  if (state.folderNote) {
+    return state.folderNote;
+  }
+  if (state.entries.length === 0) {
+    return 'Thư mục này chưa có file PDF hoặc ảnh nào.';
+  }
+
+  return `Không có file nào khớp "${$('search').value.trim()}".`;
+};
+
+/** Bấm tiêu đề cột: lần đầu A→Z, bấm lại cùng cột thì đảo Z→A. */
+const sortResults = column => {
+  state.sort = { column, desc: state.sort.column === column ? !state.sort.desc : false };
+  state.entries = sortEntries(state.entries, state.sort.column, state.sort.desc);
+  updateResultHeadings();
+  refreshResults();
+};
+
+const focusSearch = () => {
+  $('search').focus();
+  $('search').select();
+};
+
+const onSearchKey = event => {
+  if (event.key !== 'Enter' && event.key !== 'ArrowDown') {
+    return;
+  }
+  event.preventDefault();
+  if (state.searchTimer) {
+    refreshResults();
+  }
+  if (state.shown.length === 0) {
+    return;
+  }
+  $('results-table').focus();
+  // Vừa thêm file xong (con trỏ về ô tìm, danh sách chưa đổi): đi tiếp từ dòng đang đứng, không quay về dòng đầu.
+  const { cursor } = results;
+  if (cursor < 0) {
+    results.set([0]);
+
+    return;
+  }
+  const next = event.key === 'ArrowDown' ? Math.min(cursor + 1, state.shown.length - 1) : cursor;
+  results.set([next]);
+};
+
+// ---------- hàng đợi ----------
+
+const queueRow = (item, index) => {
+  const checkCell = document.createElement('td');
+  checkCell.className = 'col-check';
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = item.checked;
+  // Không cho Tab dừng ở từng ô (hàng nghìn dòng): dùng phím Space trên dòng đang chọn.
+  checkbox.tabIndex = -1;
+  checkbox.setAttribute('aria-label', `In ${item.entry.fileName}`);
+  checkCell.append(checkbox);
+  const row = makeRow(`q-${index}`, [
+    checkCell,
+    textCell(String(index + 1), 'col-idx'),
+    textCell(item.entry.name),
+    textCell(item.entry.kind, 'col-kind'),
+    textCell(String(item.copies), 'col-copies'),
+  ]);
+  row.classList.toggle('unchecked', !item.checked);
+
+  return row;
+};
+
+/** Cập nhật tại chỗ thay vì vẽ lại cả bảng, để vùng chọn nhiều dòng vẫn giữ nguyên. */
+const updateQueueRows = indexes => {
+  const body = $('queue');
+  for (const index of indexes) {
+    const item = queue.items[index];
+    const row = body.rows[index];
+    row.querySelector('input').checked = item.checked;
+    row.classList.toggle('unchecked', !item.checked);
+    row.cells[4].textContent = String(item.copies);
+  }
+  updateQueueSummary();
+};
+
+const updateQueueSummary = () => {
+  const { total, checked, copies } = queue.summary();
+  setHeading('queue-title', 'Hàng đợi in', total > 0 ? `${checked}/${total} file · ${copies} bản` : '');
+  // Ô tick ở tiêu đề cột: đủ tick khi tất cả được in, gạch ngang khi chỉ một phần.
+  const all = queue.allChecked();
+  const toggle = $('toggle-all');
+  toggle.disabled = total === 0;
+  toggle.checked = total > 0 && all;
+  toggle.indeterminate = checked > 0 && !all;
+};
+
+const updateQueueHeadings = () => {
+  for (const button of document.querySelectorAll('[data-queue-sort]')) {
+    const column = button.dataset.queueSort;
+    const title = column === 'kind' ? 'Loại' : 'Tên file';
+    const arrow = queue.sort?.desc ? ' ▼' : ' ▲';
+    button.textContent = queue.sort?.column === column ? title + arrow : title;
+  }
+};
+
+const renderQueue = (select = []) => {
+  $('queue').replaceChildren(...queue.items.map(queueRow));
+  queueSelection.reset();
+  if (select.length > 0) {
+    queueSelection.set(select);
+  }
+  updateQueueSummary();
+  updateQueueHeadings();
+};
+
+const addOne = async entry => {
+  const { fresh, duplicates } = queue.classify([entry]);
+  if (duplicates.length > 0) {
+    const [item] = duplicates;
+    const index = queue.items.indexOf(item);
+    if (item.copies >= MAX_COPIES) {
+      setStatus(`"${entry.fileName}" đã có ${MAX_COPIES} bản trong hàng đợi, không tăng thêm được.`);
+    } else if (await confirmYes(`"${entry.fileName}" đã có trong hàng đợi.\nTăng thêm 1 bản?`, 'Tăng 1 bản')) {
+      queue.bump([item]);
+      updateQueueRows([index]);
+      setStatus(`"${entry.fileName}": ${item.copies} bản.`);
+    }
+
+    return;
+  }
+  const start = queue.append(fresh);
+  renderQueue([start]);
+  setStatus(`Đã thêm ${entry.fileName}`);
+};
+
+const duplicateMessage = (duplicates, freshCount) => {
+  const names = duplicates.slice(0, DUP_LIST_LIMIT).map(item => `  • ${item.entry.fileName}`);
+  const more = duplicates.length > DUP_LIST_LIMIT ? [`  … và ${duplicates.length - DUP_LIST_LIMIT} file khác`] : [];
+
+  return [
+    `${duplicates.length} file đã có trong hàng đợi:`,
+    ...names,
+    ...more,
+    '',
+    `Tăng 1 bản: tăng thêm 1 bản cho các file này (và thêm ${freshCount} file mới)`,
+    `Bỏ qua: chỉ thêm ${freshCount} file mới`,
+    'Huỷ: không thêm gì',
+  ].join('\n');
+};
+
+/** Thêm hàng loạt. File đã có trong hàng đợi thì hỏi một lần cho cả nhóm. */
+const addMany = async entries => {
+  const { fresh, duplicates } = queue.classify(entries);
+  let bump = false;
+  if (duplicates.length > 0) {
+    const answer = await ask(duplicateMessage(duplicates, fresh.length), [
+      { label: 'Tăng 1 bản', value: 'bump', primary: true },
+      { label: 'Bỏ qua', value: 'skip' },
+      { label: 'Huỷ', value: null, cancel: true },
+    ]);
+    if (answer === null) {
+      setStatus('Đã huỷ, không thêm file nào.');
+
+      return;
+    }
+    bump = answer === 'bump';
+  }
+  if (bump) {
+    queue.bump(duplicates);
+  }
+  const start = queue.append(fresh);
+  renderQueue(fresh.length > 0 ? [start] : []);
+  const parts = fresh.length > 0 ? [`thêm ${fresh.length} file mới`] : [];
+  if (duplicates.length > 0) {
+    parts.push(`${bump ? 'tăng thêm 1 bản cho' : 'bỏ qua'} ${duplicates.length} file đã có`);
+  }
+  setStatus(parts.length > 0 ? `Đã ${parts.join(', ')}.` : 'Không có file nào để thêm.');
+};
+
+/** Nút ➜ / Enter / bấm đúp: chuyển các dòng đang chọn bên danh sách file sang hàng đợi. */
+const addSelected = async () => {
+  const entries = results.indexes().map(index => state.shown[index]);
+  if (entries.length === 0) {
+    setStatus('Chọn file ở danh sách bên trái trước (giữ Ctrl/Shift để chọn nhiều).');
+
+    return;
+  }
+  await (entries.length === 1 ? addOne(entries[0]) : addMany(entries));
+  focusSearch();
+};
+
+const addAll = async () => {
+  const { hits } = state;
+  if (hits.length === 0) {
+    return;
+  }
+  // Danh sách chỉ vẽ MAX_ROWS dòng đầu, nhưng nút này thêm mọi file khớp: nói rõ để người dùng không bất ngờ.
+  const unseen = hits.length - state.shown.length;
+  const scope = $('search').value.trim() ? 'khớp ô tìm' : 'trong thư mục';
+  let message = `Thêm ${hits.length} file đang hiện trong danh sách vào hàng đợi?`;
+  if (unseen > 0) {
+    message = `Thêm cả ${hits.length} file ${scope} vào hàng đợi (gồm ${unseen} file chưa hiện trong danh sách)?`;
+  }
+  if (hits.length > BIG_BATCH) {
+    message +=
+      `\n\nLưu ý: in hơn ${BIG_BATCH} file một lần có thể làm máy in chậm hoặc kẹt lệnh in. ` +
+      'Có thể thêm hết rồi bỏ tick bớt, in thành nhiều đợt.';
+  }
+  if (await confirmYes(message)) {
+    await addMany(hits);
+  }
+};
+
+/** Chạy `action(indexes)` với các dòng đang chọn trong hàng đợi; chưa chọn dòng nào thì nhắc. */
+const withSelectedRows = action => {
+  const indexes = queueSelection.indexes();
+  if (indexes.length === 0) {
+    setStatus(SELECT_HINT);
+
+    return;
+  }
+  action(indexes);
+};
+
+const toggleChecked = indexes => {
+  queue.toggle(indexes);
+  updateQueueRows(indexes);
+};
+
+const toggleAll = () => {
+  queue.toggleAll();
+  updateQueueRows(queue.items.map((_, index) => index));
+};
+
+const changeCopies = delta =>
+  withSelectedRows(indexes => {
+    queue.changeCopies(indexes, delta);
+    updateQueueRows(indexes);
+  });
+
+const moveSelected = delta =>
+  withSelectedRows(indexes => {
+    const { changed, selected } = queue.move(indexes, delta);
+    if (!changed) {
+      setStatus(delta < 0 ? 'Các dòng đã ở đầu hàng đợi.' : 'Các dòng đã ở cuối hàng đợi.');
+
+      return;
+    }
+    renderQueue();
+    queueSelection.set(selected, delta < 0 ? selected[0] : selected.at(-1));
+  });
+
+const removeSelected = () =>
+  withSelectedRows(indexes => {
+    const next = queue.remove(indexes);
+    // Chọn dòng đứng ngay sau đoạn vừa xoá, để bấm ⬅ liên tục là xoá tiếp được.
+    renderQueue(next >= 0 ? [next] : []);
+    setStatus(`Đã bỏ ${indexes.length} file khỏi hàng đợi.`);
+  });
+
+const clearQueue = async () => {
+  if (queue.items.length > 0 && (await confirmYes('Xoá toàn bộ hàng đợi?', 'Xoá hết', { danger: true }))) {
+    queue.clear();
+    renderQueue();
+  }
+};
+
+/** Bấm tiêu đề cột hàng đợi: sắp xếp thật (đổi thứ tự in), giữ nguyên các dòng đang chọn. */
+const sortQueue = column => {
+  const selected = new Set(queueSelection.indexes().map(index => queue.items[index]));
+  const { desc } = queue.sortBy(column);
+  const rows = queue.items.flatMap((item, index) => (selected.has(item) ? [index] : []));
+  renderQueue(rows);
+  setStatus(`Đã sắp xếp hàng đợi theo ${column === 'kind' ? 'loại file' : 'tên file'} ${desc ? 'Z→A' : 'A→Z'}.`);
+};
+
+const onQueueClick = event => {
+  if (!event.target.matches('input[type="checkbox"]')) {
+    return;
+  }
+  const index = event.target.closest('tr').sectionRowIndex;
+  const selected = queueSelection.indexes();
+  // Ô tick của dòng trong nhóm đang chọn: đổi cả nhóm; dòng ngoài nhóm: chỉ dòng đó.
+  toggleChecked(selected.includes(index) ? selected : [index]);
+};
+
+const onQueueKey = event => {
+  const actions = {
+    ' ': () => withSelectedRows(toggleChecked),
+    Delete: removeSelected,
+    '+': () => changeCopies(1),
+    '=': () => changeCopies(1),
+    '-': () => changeCopies(-1),
+  };
+  const action = actions[event.key];
+  if (action && !event.ctrlKey && !event.altKey) {
+    event.preventDefault();
+    action();
+  }
+};
+
+// ---------- xem & in ----------
+
+const setBusy = (busy, message) => {
+  state.busy = busy;
+  for (const id of ['print', 'review', 'print-next']) {
+    $(id).disabled = busy;
+  }
+  document.body.classList.toggle('busy', busy);
+  if (message) {
+    setStatus(message);
+  }
+};
+
+const ensureChecked = async () => {
+  if (queue.items.length === 0) {
+    await info('Hàng đợi đang trống.');
+
+    return false;
+  }
+  if (queue.checkedItems().length === 0) {
+    await info('Chưa tick file nào. Bấm vào ô ở cột "In" để chọn file cần in.');
+
+    return false;
+  }
+
+  return true;
+};
+
+const jobTitle = (count, part) => {
+  const now = new Date();
+  const pad = number => String(number).padStart(2, '0');
+  const date = `${pad(now.getDate())}-${pad(now.getMonth() + 1)}-${now.getFullYear()} ${pad(now.getHours())}-${pad(now.getMinutes())}`;
+
+  return `QuickPrint ${date} (${count} file)${part}`;
+};
+
+const reviewJob = async () => {
+  if (state.busy || !(await ensureChecked())) {
+    return;
+  }
+  const items = queue.checkedItems();
+  if (items.length > BIG_BATCH && !(await confirmYes(`Gộp ${items.length} file để xem có thể chậm trên máy yếu. Tiếp tục?`))) {
+    return;
+  }
+  const tab = openPendingTab('Đang gộp file để xem lại…');
+  setBusy(true, 'Đang gộp file để xem lại…');
+  try {
+    const bytes = await buildJob(items, {
+      convertImage: convertToPng,
+      rasterizePdf,
+      title: jobTitle(items.length, ''),
+    });
+    showInTab(tab, pdfBlob(bytes));
+    setBusy(false, 'Đã mở bản in gộp ở thẻ mới.');
+  } catch (error) {
+    tab?.close();
+    setBusy(false, 'Có lỗi, chưa gộp được.');
+    await info(errorText(error));
+  }
+};
+
+const hidePrintBar = () => {
+  $('print-bar').hidden = true;
+};
+
+const showPrintBar = () => {
+  const run = state.printRun;
+  const total = run.chunks.length;
+  const part = total > 1 ? ` phần ${run.opened}/${total}` : '';
+  $('print-bar-text').textContent = `Đã mở hộp thoại in${part}. Sau khi in xong:`;
+  const next = $('print-next');
+  next.hidden = run.opened >= total;
+  setLabel('print-next', `In phần tiếp theo (${run.opened + 1}/${total})`);
+  const pending = run.chunks.slice(run.forgotten, run.opened).flat();
+  const forget = $('forget-printed');
+  forget.hidden = pending.length === 0;
+  forget.textContent = `Xoá ${pending.length} file đã in khỏi hàng đợi`;
+  $('print-bar').hidden = false;
+};
+
+const printChunk = async index => {
+  const run = state.printRun;
+  const total = run.chunks.length;
+  const part = total > 1 ? ` phần ${index + 1}/${total}` : '';
+  setBusy(true, `Đang gộp file${part}…`);
+  let bytes;
+  try {
+    bytes = await buildJob(run.chunks[index], {
+      convertImage: convertToPng,
+      rasterizePdf,
+      title: jobTitle(run.items, total > 1 ? ` phần ${index + 1}-${total}` : ''),
+    });
+  } catch (error) {
+    setBusy(false, index === 0 ? 'Có lỗi, chưa in gì.' : `Có lỗi ở${part}, phần này chưa được in.`);
+    await info(errorText(error));
+    if (run.opened > 0) {
+      showPrintBar();
+    }
+
+    return;
+  }
+  setBusy(false, `Đã mở hộp thoại in${part}.`);
+  run.opened = index + 1;
+  showPrintBar();
+  try {
+    await printPdf(bytes);
+  } catch (error) {
+    await info(`Không mở được hộp thoại in:\n${error.message}`);
+  }
+};
+
+const printAll = async () => {
+  if (state.busy || !(await ensureChecked())) {
+    return;
+  }
+  const items = queue.checkedItems();
+  const { copies } = queue.summary();
+  const chunks = splitIntoChunks(items);
+  let message =
+    `In ${items.length} file (${copies} bản)?\n\n` +
+    'Hộp thoại in của trình duyệt sẽ hiện ra: chọn máy in, khổ giấy A4 (mục "Khổ giấy" / "Paper size"), ' +
+    'in 1 mặt rồi bấm In. Trình duyệt nhớ các lựa chọn này cho lần sau.';
+  if (chunks.length > 1) {
+    message += `\n\nCó hơn ${PRINT_CHUNK} file nên sẽ in thành ${chunks.length} lần, mỗi lần tối đa ${PRINT_CHUNK} file.`;
+  }
+  if (!(await confirmYes(message, 'In'))) {
+    return;
+  }
+  hidePrintBar();
+  state.printRun = { chunks, items: items.length, opened: 0, forgotten: 0 };
+  await printChunk(0);
+};
+
+const forgetPrinted = () => {
+  const run = state.printRun;
+  const printed = run.chunks.slice(run.forgotten, run.opened).flat();
+  queue.removeItems(printed);
+  run.forgotten = run.opened;
+  renderQueue();
+  setStatus(`Đã xoá ${printed.length} file đã in khỏi hàng đợi.`);
+  if (run.opened >= run.chunks.length) {
+    hidePrintBar();
+  } else {
+    showPrintBar();
+  }
+};
+
+const openCurrentFile = async () => {
+  const entry = preview.entry;
+  if (!entry) {
+    return;
+  }
+  const tab = openPendingTab('Đang mở file…');
+  try {
+    const file = await entry.handle.getFile();
+    showInTab(tab, file);
+  } catch (error) {
+    tab?.close();
+    await info(`Không mở được file:\n${error.message}`);
+  }
+};
+
+// ---------- khởi động ----------
+
+const bind = (id, handler) => $(id).addEventListener('click', handler);
+
+const bindEvents = () => {
+  bind('choose-folder', chooseFolder);
+  bind('rescan', rescan);
+  bind('close-folder', closeFolder);
+  bind('add-all', addAll);
+  bind('add-selected', addSelected);
+  bind('remove-selected', removeSelected);
+  bind('toggle-all', toggleAll);
+  // Ô tick ở tiêu đề nằm trong bảng: không để phím Space/mũi tên của nó lọt lên bảng (bảng dùng Space để tick dòng).
+  $('toggle-all').addEventListener('keydown', event => event.stopPropagation());
+  bind('move-up', () => moveSelected(-1));
+  bind('move-down', () => moveSelected(1));
+  bind('copies-up', () => changeCopies(1));
+  bind('copies-down', () => changeCopies(-1));
+  bind('remove', removeSelected);
+  bind('clear', clearQueue);
+  bind('page-prev', () => preview.turn(-1));
+  bind('page-next', () => preview.turn(1));
+  bind('open-file', openCurrentFile);
+  bind('review', reviewJob);
+  bind('print', printAll);
+  bind('print-next', () => printChunk(state.printRun.opened));
+  bind('forget-printed', forgetPrinted);
+  bind('close-print-bar', hidePrintBar);
+  for (const button of document.querySelectorAll('[data-sort]')) {
+    button.addEventListener('click', () => sortResults(button.dataset.sort));
+  }
+  for (const button of document.querySelectorAll('[data-queue-sort]')) {
+    button.addEventListener('click', () => sortQueue(button.dataset.queueSort));
+  }
+
+  $('search').addEventListener('input', () => {
+    clearTimeout(state.searchTimer);
+    state.searchTimer = setTimeout(refreshResults, SEARCH_DELAY_MS);
+  });
+  $('search').addEventListener('keydown', onSearchKey);
+  $('queue').addEventListener('click', onQueueClick);
+  $('queue-table').addEventListener('keydown', onQueueKey);
+
+  document.addEventListener('keydown', event => {
+    if ($('ask').open) {
+      return;
+    }
+    if (event.ctrlKey && event.key.toLowerCase() === 'p') {
+      // Chặn lệnh in cả trang web của trình duyệt: Ctrl+P trong app nghĩa là in các file đã tick.
+      event.preventDefault();
+      printAll();
+    } else if (event.ctrlKey && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      focusSearch();
+    } else if (event.key === 'Escape') {
+      $('search').value = '';
+      refreshResults();
+      $('search').focus();
+    }
+  });
+  // Hàng đợi chỉ nằm trong trang: lỡ đóng thẻ hay tải lại là mất, nên hỏi lại trước khi rời trang.
+  window.addEventListener('beforeunload', event => {
+    if (queue.items.length > 0) {
+      event.preventDefault();
+    }
+  });
+};
+
+const restoreFolder = async () => {
+  const saved = await loadSavedFolder();
+  if (!saved) {
+    setStatus('Bấm vào ô "Chọn thư mục tài liệu" ở trên cùng để bắt đầu.');
+
+    return;
+  }
+  if ((await folderPermission(saved)) === 'granted') {
+    await startScan(saved, true);
+
+    return;
+  }
+  // Trình duyệt chỉ cấp lại quyền đọc thư mục khi người dùng bấm, nên hiện nút thay vì tự quét.
+  state.folder = saved;
+  showFolder(saved);
+  state.folderNote = 'Bấm nút "Mở lại thư mục" ở trên để trình duyệt cho đọc thư mục đã chọn lần trước.';
+  refreshResults();
+  const reopen = $('reopen-folder');
+  setLabel('reopen-folder', `Mở lại thư mục "${saved.name}"`);
+  reopen.hidden = false;
+  // Gán onclick (không addEventListener): bấm "Chặn" rồi bấm lại nút vẫn hỏi lại được, không bị gắn trùng.
+  reopen.onclick = () => reopenSaved(saved);
+  setStatus('Bấm "Mở lại thư mục" để trình duyệt cho phép đọc thư mục đã chọn lần trước.');
+  await reopenSaved(saved);
+};
+
+/** Hỏi bằng hộp của app trước, rồi mới để trình duyệt hiện hộp xin quyền của nó. */
+const reopenSaved = async saved => {
+  const choice = await ask(`Mở lại thư mục "${saved.name}" đã dùng lần trước?\n\n${PERMISSION_HINT}`, [
+    { label: 'Mở lại', value: 'open', primary: true },
+    { label: 'Chọn thư mục khác', value: 'other' },
+    { label: 'Để sau', value: 'later', cancel: true },
+  ]);
+  if (choice === 'other') {
+    await chooseFolder();
+
+    return;
+  }
+  if (choice !== 'open') {
+    return;
+  }
+  if (await requestFolderPermission(saved)) {
+    await startScan(saved); // startScan → showFolder ẩn nút "Mở lại thư mục"
+  } else {
+    setStatus('Trình duyệt chưa được phép đọc thư mục. Bấm lại nút "Mở lại thư mục" và chọn Cho phép.');
+  }
+};
+
+const main = async () => {
+  if (!isFolderAccessSupported()) {
+    $('unsupported').hidden = false;
+
+    return;
+  }
+  bindEvents();
+  updateResultHeadings();
+  refreshResults();
+  renderQueue();
+  focusSearch();
+  await restoreFolder();
+};
+
+main();

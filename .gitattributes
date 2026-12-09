@@ -1,0 +1,2 @@
+# Giữ xuống dòng LF cho mọi file chữ, kể cả trên máy Windows bật core.autocrlf.
+* text=auto eol=lf
