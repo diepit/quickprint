@@ -65,6 +65,8 @@ const icons = [
   'info',
   'download-simple',
   'warning',
+  'shield-check',
+  'question',
 ];
 const symbols = icons.map(name => {
   const svg = readFileSync(join(nm, '@phosphor-icons/core/assets/regular', `${name}.svg`), 'utf8');

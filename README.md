@@ -33,18 +33,21 @@ npm run vendor   # chép bản mới vào vendor/
 npm test
 ```
 
-## Đưa lên GitHub Pages
+## Đăng lên GitHub Pages
 
-1. Tạo repository trên GitHub, đưa thư mục `web/` lên (không cần `node_modules/`, đã có `.gitignore`).
-2. Trong repository: **Settings → Pages → Build and deployment**, chọn nhánh và thư mục chứa `index.html`.
-3. Gửi đường dẫn `https://<tên-tài-khoản>.github.io/<tên-repo>/` cho người dùng. Mở bằng Edge, bấm biểu tượng
-   "Cài đặt ứng dụng" trên thanh địa chỉ để có biểu tượng ngoài Desktop.
+Trang đang chạy ở https://diepit.github.io/quickprint/ (repository `diepit/quickprint`, nhánh `main`, thư mục gốc).
+Commit và push lên `main` là GitHub tự đăng bản mới sau khoảng 1 phút. Người dùng bấm Ctrl+F5 để tải lại;
+app đã cài tự cập nhật ở lần mở sau.
+
+Hướng dẫn cho người dùng nằm ở `huong-dan.html` (nút "Hướng dẫn" trên thanh trên cùng). Thêm hay đổi tính năng thì
+cập nhật trang này, và mục "BẢN WEB" trong `HUONG-DAN.txt` của app desktop nếu cần.
 
 ## Cấu trúc
 
 | File | Vai trò |
 |---|---|
 | `index.html`, `styles.css` | Giao diện |
+| `huong-dan.html` | Hướng dẫn sử dụng cho người dùng |
 | `js/app.js` | Nối giao diện với các phần bên dưới |
 | `js/catalog.js` | Tìm không dấu, sắp xếp tự nhiên (cùng quy tắc `app/catalog.py`) |
 | `js/queue.js` | Hàng đợi in |

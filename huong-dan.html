@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hướng dẫn - QuickPrint by Vanh</title>
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      /* Trang hướng dẫn cuộn bình thường, khác trang chính (bố cục cố định cao bằng cửa sổ). */
+      html,
+      body {
+        height: auto;
+      }
+
+      body {
+        display: block;
+        padding: 24px 16px 48px;
+        font-size: 15px;
+        line-height: 1.6;
+      }
+
+      .guide {
+        max-width: 820px;
+        margin: 0 auto;
+      }
+
+      .guide-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+
+      .guide-head h1 {
+        font-size: 24px;
+      }
+
+      .guide-head a {
+        margin-left: auto;
+      }
+
+      .guide section {
+        margin-bottom: 16px;
+        padding: 18px 22px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+
+      .guide h2 {
+        margin-bottom: 8px;
+        font-size: 18px;
+      }
+
+      .guide p {
+        margin: 0 0 8px;
+      }
+
+      .guide ol,
+      .guide ul {
+        margin: 0 0 8px;
+        padding-left: 22px;
+      }
+
+      .guide li {
+        margin-bottom: 4px;
+      }
+
+      .guide b {
+        font-weight: 600;
+      }
+
+      .guide kbd {
+        padding: 0 5px;
+        border: 1px solid var(--line-strong);
+        border-radius: 4px;
+        background: var(--surface-2);
+        font-family: inherit;
+        font-size: 13px;
+      }
+
+      .guide .safe {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .guide .warn {
+        border-color: var(--danger);
+      }
+
+      .guide .warn h2 {
+        color: var(--danger);
+      }
+
+      a.button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 36px;
+        padding: 0 14px;
+        border-radius: var(--radius);
+        background: var(--accent);
+        color: var(--accent-text);
+        font-weight: 600;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="guide">
+      <header class="guide-head">
+        <span class="brand-mark" aria-hidden="true">
+          <img src="icons/icon-192.png" alt="" width="36" height="36" />
+        </span>
+        <h1>Hướng dẫn dùng QuickPrint</h1>
+        <a class="button" href="./">
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#arrow-left" /></svg>
+          Quay lại QuickPrint
+        </a>
+      </header>
+
+      <section class="safe">
+        <h2>Dữ liệu an toàn</h2>
+        <p>
+          File tài liệu chỉ được đọc ngay trên máy của bạn, không tải lên mạng. Chúng tôi không thu thập hay lưu bất cứ
+          dữ liệu nào của bạn. Trình duyệt chỉ nhớ thư mục bạn đã chọn và vài lựa chọn giao diện, ngay trên máy này.
+        </p>
+      </section>
+
+      <section>
+        <h2>1. Mở và cài QuickPrint</h2>
+        <ul>
+          <li>Mở <b>https://diepit.github.io/quickprint/</b> bằng <b>Microsoft Edge</b> hoặc <b>Google Chrome</b>
+            (Firefox không đọc được thư mục).</li>
+          <li>Nên cài thành app để có biểu tượng ngoài Desktop: bấm nút <b>Cài app</b> ở góc trên bên phải (hoặc trên
+            thanh xanh mời cài), rồi bấm <b>Cài đặt</b> trong hộp của trình duyệt.</li>
+          <li>Nếu không thấy hộp cài: trên Edge bấm <b>···</b> → <b>Ứng dụng</b> → <b>Cài đặt trang web này dưới dạng
+            ứng dụng</b>; trên Chrome bấm biểu tượng cài đặt ở cuối thanh địa chỉ.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>2. Chọn thư mục tài liệu</h2>
+        <ol>
+          <li>Bấm vào ô <b>Chọn thư mục tài liệu</b> ở trên cùng, chọn thư mục chứa file PDF hoặc ảnh.</li>
+          <li>Trình duyệt hỏi quyền xem file: bấm <b>Cho phép mỗi lần truy cập</b> (Allow on every visit) để lần sau
+            khỏi hỏi lại. Nếu chỉ có nút <b>Cho phép</b> thì bấm nút đó.</li>
+          <li>Lần sau mở app, nếu trình duyệt cần hỏi lại quyền, app hiện hộp <b>Mở lại thư mục</b>: bấm Mở lại.</li>
+        </ol>
+        <p>Nút <b>Đổi thư mục</b> để chọn thư mục khác, nút quét lại khi vừa chép thêm file, nút <b>✕</b> để đóng thư
+          mục (hàng đợi vẫn giữ nguyên).</p>
+      </section>
+
+      <section>
+        <h2>3. Tìm file và thêm vào hàng đợi</h2>
+        <ul>
+          <li>Gõ vài chữ trong tên file vào ô tìm. Không cần dấu, không phân biệt hoa thường: "thuoc" ra "Thuốc".</li>
+          <li>Gõ nhiều từ thì file phải có đủ các từ, thứ tự nào cũng được: "sp0635 l24".</li>
+          <li><kbd>Enter</kbd> để nhảy xuống kết quả, <kbd>↑</kbd> <kbd>↓</kbd> chọn file, <kbd>Enter</kbd> lần nữa
+            (hoặc bấm đúp, hoặc nút <b>Thêm</b>) để thêm vào hàng đợi. Con trỏ quay lại ô tìm để gõ tiếp;
+            bấm <kbd>↓</kbd> là đi tiếp từ dòng vừa chọn.</li>
+          <li>Chọn nhiều file: giữ <kbd>Ctrl</kbd> bấm từng dòng, hoặc giữ <kbd>Shift</kbd> chọn một đoạn.</li>
+          <li>Nút <b>Thêm tất cả N file vào hàng đợi in</b> thêm mọi file khớp ô tìm (ô tìm trống là cả thư mục).</li>
+          <li>Danh sách chỉ hiện 200 file đầu để máy không bị chậm. Gõ thêm chữ để lọc ra file cần tìm.</li>
+          <li>Bấm tiêu đề cột <b>Tên file</b> hoặc <b>Loại</b> để sắp xếp, bấm lại để đảo chiều.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>4. Hàng đợi in</h2>
+        <ul>
+          <li>Ô tick ở mỗi dòng: chỉ file được tick mới được in. Ô tick ở tiêu đề để tick hoặc bỏ tick tất cả.</li>
+          <li><b>+ 1 bản</b> / <b>− 1 bản</b> đổi số bản (phím <kbd>+</kbd> <kbd>−</kbd>). Nút mũi tên lên, xuống để
+            đổi thứ tự. Thứ tự trong hàng đợi là thứ tự in ra.</li>
+          <li>Phím <kbd>Space</kbd> tick hoặc bỏ tick các dòng đang chọn.</li>
+          <li>Nút <b>Bỏ ra</b>, nút <b>Xoá</b> hoặc phím <kbd>Delete</kbd> để bỏ các dòng đang chọn.
+            <b>Xoá hết</b> để làm trống hàng đợi.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>5. Xem trước</h2>
+        <p>Khung xem trước mặc định ẩn để danh sách rộng hơn. Bấm dải <b>« Xem trước</b> ở mép phải để mở, bấm
+          <b>»</b> để ẩn lại. App nhớ lựa chọn này cho lần sau.</p>
+      </section>
+
+      <section>
+        <h2>6. In</h2>
+        <ol>
+          <li><b>Xem bản in</b> để xem toàn bộ các trang sẽ in, trong một thẻ mới.</li>
+          <li>Bấm <b>In các file đã tick</b>, rồi bấm <b>In</b> trong hộp nhắc của app.</li>
+          <li>Hộp thoại in của trình duyệt hiện ra. Kiểm tra:
+            <ul>
+              <li><b>Máy in</b>: chọn đúng máy in.</li>
+              <li><b>Khổ giấy</b> (Paper size): <b>A4</b>.</li>
+              <li><b>Tỉ lệ</b> (Scale): <b>Vừa với trang</b> (Fit to page), trong mục <b>Tùy chọn khác</b>.</li>
+              <li>In 1 mặt.</li>
+            </ul>
+            Trình duyệt nhớ các lựa chọn này cho lần sau.
+          </li>
+          <li>Hơn 100 file thì app chia thành nhiều lần in, mỗi lần tối đa 100 file. In xong một phần, bấm
+            <b>In phần tiếp theo</b> trên thanh thông báo. Nút <b>Xoá N file đã in khỏi hàng đợi</b> để dọn các file
+            đã in.</li>
+        </ol>
+      </section>
+
+      <section class="warn">
+        <h2>Lưu ý: trang in bị mất phần cuối</h2>
+        <p>Nếu khổ giấy để <b>Letter</b> hoặc tỉ lệ để <b>Mặc định</b>, trình duyệt in nguyên cỡ và có thể cắt mất
+          khoảng 2 cm cuối mỗi trang A4 (chữ ký, con dấu). Luôn chọn <b>A4</b> và <b>Vừa với trang</b>.</p>
+        <p>Muốn khỏi chỉnh mỗi lần: đặt khổ giấy mặc định của máy in là A4 trong Windows (<b>Cài đặt → Bluetooth và
+          thiết bị → Máy in và máy quét</b> → chọn máy in → <b>Tùy chọn in</b>).</p>
+      </section>
+
+      <section>
+        <h2>Sự cố thường gặp</h2>
+        <ul>
+          <li><b>Không chọn được thư mục:</b> dùng Edge hoặc Chrome, không dùng Firefox.</li>
+          <li><b>Không thấy tính năng mới:</b> bấm <kbd>Ctrl</kbd> + <kbd>F5</kbd> để tải lại trang. App đã cài tự
+            cập nhật ở lần mở sau (có khi cần mở lại thêm một lần).</li>
+          <li><b>Một file báo lỗi khi in:</b> file có thể đã bị xoá, đổi tên hoặc đang mở trong chương trình khác.
+            Đóng chương trình đó rồi in lại.</li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

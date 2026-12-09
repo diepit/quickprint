@@ -330,9 +330,31 @@ button.big .i {
 }
 
 /* Nút cài app: cao bằng ô chọn thư mục để dễ thấy, dễ bấm. */
-.topbar > .install-app {
+.topbar > .help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 42px;
   margin-left: auto;
+  padding: 0 14px;
+  border-radius: var(--radius-card);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.topbar > .help-link:hover {
+  background: var(--accent-soft);
+}
+
+.help-link .i {
+  width: 20px;
+  height: 20px;
+}
+
+.topbar > .install-app {
+  height: 42px;
   padding: 0 18px;
   border-radius: var(--radius-card);
   font-size: 15px;
@@ -793,6 +815,22 @@ button.big .i {
 
 .footer .hint {
   font-size: 12px;
+}
+
+/* Cam kết an toàn dữ liệu: luôn hiện ở chân trang để người dùng yên tâm khi chọn thư mục tài liệu. */
+.privacy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.privacy .i {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 body.busy,
