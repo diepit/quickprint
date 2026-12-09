@@ -72,8 +72,8 @@ body {
 }
 
 body {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   padding: 12px 16px;
   background: var(--bg);
@@ -329,9 +329,41 @@ button.big .i {
   margin-left: 4px;
 }
 
+/* Nút cài app: cao bằng ô chọn thư mục để dễ thấy, dễ bấm. */
+.topbar > .install-app {
+  height: 42px;
+  margin-left: auto;
+  padding: 0 18px;
+  border-radius: var(--radius-card);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.install-app .i,
+#install-bar-go .i {
+  width: 20px;
+  height: 20px;
+}
+
+.install-bar {
+  font-size: 15px;
+}
+
+.install-bar > button {
+  height: 40px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+#install-bar-go {
+  min-width: 120px;
+  font-weight: 600;
+}
+
 /* ---------- ba khung chính ---------- */
 
 .panes {
+  flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 5fr) auto minmax(0, 5fr) minmax(0, 4fr);
   gap: 12px;
@@ -625,6 +657,40 @@ button.big .i {
 
 /* ---------- xem trước ---------- */
 
+/* Ẩn khung xem trước: cột thu lại thành dải hẹp chỉ còn nút mở lại, nhường chỗ cho danh sách và hàng đợi. */
+.panes.preview-hidden {
+  grid-template-columns: minmax(0, 5fr) auto minmax(0, 5fr) 48px;
+}
+
+.preview-reveal {
+  display: none;
+}
+
+.preview-hidden .preview-pane {
+  padding: 6px;
+}
+
+.preview-hidden .preview-pane > :not(.preview-reveal) {
+  display: none;
+}
+
+.preview-hidden .preview-reveal {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  padding: 12px 0;
+  border: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.preview-reveal .label {
+  writing-mode: vertical-rl;
+}
+
 .preview-box {
   position: relative;
   display: flex;
@@ -673,7 +739,8 @@ button.big .i {
 
 /* ---------- thanh báo sau khi in & chân trang ---------- */
 
-.print-bar {
+.print-bar,
+.notice-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -688,6 +755,15 @@ button.big .i {
   margin-top: 6px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.install-bar {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.install-bar > .i {
+  color: var(--accent);
 }
 
 .print-bar > .i {

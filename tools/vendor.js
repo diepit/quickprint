@@ -54,6 +54,8 @@ const icons = [
   'trash',
   'caret-left',
   'caret-right',
+  'caret-double-left',
+  'caret-double-right',
   'arrow-square-out',
   'printer',
   'eye',
@@ -61,6 +63,7 @@ const icons = [
   'tray',
   'file-magnifying-glass',
   'info',
+  'download-simple',
 ];
 const symbols = icons.map(name => {
   const svg = readFileSync(join(nm, '@phosphor-icons/core/assets/regular', `${name}.svg`), 'utf8');

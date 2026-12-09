@@ -44,9 +44,24 @@
         <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#lock-open" /></svg>
         <span class="label"></span>
       </button>
+      <button type="button" id="install-app" class="soft install-app" title="Cài QuickPrint thành app: có biểu tượng ngoài Desktop, mở như phần mềm riêng" hidden>
+        <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#download-simple" /></svg>
+        <span class="label">Cài app</span>
+      </button>
     </header>
 
-    <main class="panes">
+    <div id="install-bar" class="notice-bar install-bar" hidden>
+      <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#download-simple" /></svg>
+      <span>Cài QuickPrint thành app để có biểu tượng ngoài Desktop và mở nhanh như một phần mềm riêng.</span>
+      <span class="spacer"></span>
+      <button type="button" id="install-bar-go" class="primary">
+        <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#download-simple" /></svg>
+        Cài app
+      </button>
+      <button type="button" id="install-bar-later" class="ghost">Để sau</button>
+    </div>
+
+    <main class="panes" id="panes">
       <section class="pane card" aria-labelledby="results-title">
         <div class="search-box">
           <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#magnifying-glass" /></svg>
@@ -142,8 +157,15 @@
       </section>
 
       <section class="pane card preview-pane" aria-labelledby="preview-title">
+        <button type="button" id="show-preview" class="preview-reveal" title="Hiện khung xem trước">
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#caret-double-left" /></svg>
+          <span class="label">Xem trước</span>
+        </button>
         <div class="pane-head">
           <h2 id="preview-title">Xem trước</h2>
+          <button type="button" id="hide-preview" class="ghost icon-only" title="Ẩn khung xem trước để danh sách rộng hơn" aria-label="Ẩn khung xem trước">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#caret-double-right" /></svg>
+          </button>
         </div>
         <div class="preview-box">
           <canvas id="preview-canvas" width="0" height="0"></canvas>

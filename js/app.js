@@ -37,6 +37,9 @@ const state = {
   scanToken: 0,
   busy: false,
   searchTimer: 0,
+  /** Khung xem trước đang ẩn, và file sẽ hiện khi mở lại khung. */
+  previewHidden: false,
+  previewEntry: null,
   /** Lời nhắc cho khung danh sách khi còn trống mà đã có thư mục: đang quét, quét lỗi, chờ cấp quyền. */
   folderNote: '',
   /** Đợt in đang dở: các phần (mỗi phần tối đa PRINT_CHUNK file), số phần đã mở hộp thoại in, số phần đã xoá. */
@@ -144,11 +147,105 @@ const preview = new Preview($('preview-canvas'), ({ title, pageLabel, error }) =
   $('preview-empty').hidden = Boolean(title) || Boolean(error);
 });
 
+// ---------- ẩn/hiện khung xem trước ----------
+
+const PREVIEW_KEY = 'quickprint.previewHidden';
+
+/** File cần xem: luôn ghi lại, nhưng chỉ mở và vẽ khi khung đang hiện (máy yếu đỡ tốn sức lúc ẩn). */
+const showPreview = entry => {
+  state.previewEntry = entry;
+  if (!state.previewHidden) {
+    preview.show(entry);
+  }
+};
+
+const setPreviewHidden = hidden => {
+  state.previewHidden = hidden;
+  $('panes').classList.toggle('preview-hidden', hidden);
+  localStorage.setItem(PREVIEW_KEY, hidden ? '1' : '0');
+  if (hidden) {
+    preview.clear(); // nhả bộ nhớ của file đang xem
+  } else if (state.previewEntry) {
+    preview.show(state.previewEntry);
+  }
+};
+
+const initialPreviewHidden = () => {
+  const saved = localStorage.getItem(PREVIEW_KEY);
+
+  // Mặc định ẩn để danh sách và hàng đợi rộng hơn; ai đã bấm hiện thì giữ theo lựa chọn đó.
+  return saved === null || saved === '1';
+};
+
+// ---------- cài thành app ----------
+
+const INSTALL_GUIDE =
+  'Cài QuickPrint thành app để có biểu tượng ngoài Desktop và mở như một phần mềm riêng:\n\n' +
+  'Trên Microsoft Edge: bấm nút ··· ở góc trên bên phải, chọn "Ứng dụng", ' +
+  'rồi chọn "Cài đặt trang web này dưới dạng ứng dụng".\n\n' +
+  'Trên Google Chrome: bấm biểu tượng cài đặt (hình màn hình có mũi tên) ở cuối thanh địa chỉ. ' +
+  'Nếu không thấy, bấm nút ⋮ ở góc trên bên phải, chọn "Truyền, lưu và chia sẻ", ' +
+  'rồi chọn "Cài đặt trang dưới dạng ứng dụng".\n\n' +
+  'Tên các mục có thể hơi khác tuỳ phiên bản trình duyệt.';
+
+/** Đang chạy trong cửa sổ app đã cài (không phải thẻ trình duyệt). */
+const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches;
+
+// Edge/Chrome báo khi trang cài được: giữ lại để nút "Cài app" mở thẳng hộp cài của trình duyệt.
+let installPrompt = null;
+const INSTALL_DISMISSED_KEY = 'quickprint.installDismissed';
+
+const hideInstallBar = () => {
+  $('install-bar').hidden = true;
+  localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
+};
+
+const setupInstall = () => {
+  $('install-app').hidden = isInstalled();
+  // Lần đầu mở trong trình duyệt: hiện thanh mời cài app; bấm "Để sau" thì không hiện lại (nút ở góc trên vẫn còn).
+  $('install-bar').hidden = isInstalled() || localStorage.getItem(INSTALL_DISMISSED_KEY) === '1';
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    installPrompt = event;
+    $('install-app').hidden = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    $('install-app').hidden = true;
+    $('install-bar').hidden = true;
+    setStatus('Đã cài QuickPrint. Lần sau mở bằng biểu tượng QuickPrint ngoài Desktop hoặc trong menu Start.');
+  });
+};
+
+const installApp = async () => {
+  if (!installPrompt) {
+    // Trình duyệt chưa cho hiện hộp cài (đã cài rồi, hoặc trình duyệt không hỗ trợ): hướng dẫn cài bằng menu.
+    await info(INSTALL_GUIDE);
+
+    return;
+  }
+  const prompt = installPrompt;
+  installPrompt = null; // mỗi sự kiện chỉ dùng được một lần
+  try {
+    await prompt.prompt();
+  } catch (error) {
+    // Trình duyệt từ chối mở hộp cài (ví dụ vừa bấm Huỷ): vẫn còn cách cài bằng menu.
+    console.warn('Không mở được hộp cài app:', error);
+    await info(INSTALL_GUIDE);
+
+    return;
+  }
+  const { outcome } = await prompt.userChoice;
+  if (outcome !== 'accepted') {
+    setStatus('Chưa cài app. Bấm "Cài app" ở góc trên bên phải khi cần.');
+  }
+};
+
 const results = new RowSelection($('results-table'), {
   onChange: () => {
     const entry = state.shown[results.cursor];
     if (entry) {
-      preview.show(entry);
+      showPreview(entry);
     }
   },
   onActivate: () => addSelected(),
@@ -158,7 +255,7 @@ const queueSelection = new RowSelection($('queue-table'), {
   onChange: () => {
     const item = queue.items[queueSelection.cursor];
     if (item) {
-      preview.show(item.entry);
+      showPreview(item.entry);
     }
   },
   onActivate: () => {},
@@ -259,6 +356,7 @@ const closeFolder = async () => {
   showFolder(null);
   $('search').value = '';
   refreshResults();
+  state.previewEntry = null;
   preview.clear();
   const note = queue.items.length > 0 ? ` Hàng đợi vẫn giữ ${queue.items.length} file.` : '';
   setStatus(`Đã đóng thư mục.${note}`);
@@ -773,6 +871,11 @@ const bindEvents = () => {
   bind('add-selected', addSelected);
   bind('remove-selected', removeSelected);
   bind('toggle-all', toggleAll);
+  bind('hide-preview', () => setPreviewHidden(true));
+  bind('install-app', installApp);
+  bind('install-bar-go', installApp);
+  bind('install-bar-later', hideInstallBar);
+  bind('show-preview', () => setPreviewHidden(false));
   // Ô tick ở tiêu đề nằm trong bảng: không để phím Space/mũi tên của nó lọt lên bảng (bảng dùng Space để tick dòng).
   $('toggle-all').addEventListener('keydown', event => event.stopPropagation());
   bind('move-up', () => moveSelected(-1));
@@ -884,6 +987,8 @@ const main = async () => {
     return;
   }
   bindEvents();
+  setupInstall();
+  setPreviewHidden(initialPreviewHidden());
   updateResultHeadings();
   refreshResults();
   renderQueue();
