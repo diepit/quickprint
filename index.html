@@ -9,9 +9,6 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/icon-192.png" />
     <link rel="stylesheet" href="styles.css" />
-    <!-- Giải mã TIFF: thư viện dạng script thường (không phải module), tự gắn vào window.UTIF. -->
-    <script src="vendor/utif/pako_inflate.min.js" defer></script>
-    <script src="vendor/utif/UTIF.js" defer></script>
     <script src="js/app.js" type="module"></script>
   </head>
   <body>
@@ -74,16 +71,31 @@
         <p id="search-help" class="search-help">Enter: chọn kết quả · Enter lần nữa: thêm vào hàng đợi · Esc: xoá ô tìm</p>
         <div class="pane-head">
           <h2 id="results-title">Danh sách file</h2>
-          <label class="switch" id="tree-switch" title="Hiện thư mục con dạng cây, bấm vào thư mục để mở/gập" hidden>
-            <input type="checkbox" id="tree-view" role="switch" />
-            <span class="track" aria-hidden="true"></span>
-            <span>Xem theo thư mục</span>
-          </label>
+          <div class="view-mode" id="view-mode" role="radiogroup" aria-label="Kiểu xem" hidden>
+            <button type="button" role="radio" data-view="flat" title="Mọi file trong một danh sách, có cột Thư mục">
+              <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#list-bullets" /></svg>
+              <span>Danh sách</span>
+            </button>
+            <button type="button" role="radio" data-view="tree" title="Cây thư mục, bấm vào thư mục để mở/gập">
+              <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#tree-view" /></svg>
+              <span>Cây</span>
+            </button>
+            <button type="button" role="radio" data-view="browse" title="Giống File Explorer: bấm đúp để vào thư mục, Backspace để ra">
+              <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#folder-open" /></svg>
+              <span>Thư mục</span>
+            </button>
+          </div>
           <button type="button" id="add-all" class="soft" disabled>
             <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#plus" /></svg>
             <span class="label">Thêm tất cả vào hàng đợi in</span>
           </button>
         </div>
+        <nav class="crumbs" id="crumbs" aria-label="Thư mục đang xem" hidden>
+          <button type="button" id="folder-up" class="ghost" title="Ra thư mục cha (Backspace)" aria-label="Ra thư mục cha">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#arrow-up" /></svg>
+          </button>
+          <ol id="crumb-list"></ol>
+        </nav>
         <div class="table-wrap" id="results-wrap">
           <table class="grid" id="results-table" tabindex="0" role="grid" aria-multiselectable="true" aria-labelledby="results-title">
             <thead>

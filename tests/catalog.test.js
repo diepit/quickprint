@@ -55,3 +55,10 @@ test('sắp theo thư mục: file ở gốc trước, thư mục con theo thứ 
   const order = sortEntries(entries, 'dir', false).map(entry => `${entry.dir}/${entry.fileName}`);
   assert.deepEqual(order, ['/c.pdf', 'Lo2/a.pdf', 'Lo10/a.pdf', 'Lo10/b.pdf']);
 });
+
+test('tìm chỉ theo tên file (nameOnly): không khớp vào tên thư mục', () => {
+  const entry = makeEntry('Bien ban 0301.pdf', null, 'Kho', 'Thang 04');
+  assert.equal(search([entry], 'thang 03').length, 1);
+  assert.equal(search([entry], 'thang 03', { nameOnly: true }).length, 0);
+  assert.equal(search([entry], 'bien 0301', { nameOnly: true }).length, 1);
+});

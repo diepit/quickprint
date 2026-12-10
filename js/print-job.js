@@ -2,13 +2,18 @@
 // nên các bản của cùng một file ra liền nhau, đúng thứ tự trong hàng đợi.
 // Không phụ thuộc giao diện: chạy được cả trong Node để test. Hai việc cần canvas của trình duyệt được truyền vào:
 // `convertImage` (BMP/TIFF/JPG có cờ xoay → PNG) và `rasterizePdf` (PDF bị khoá quyền → ảnh từng trang).
-import { PDFDocument, PageSizes } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { once } from './lazy.js';
+
+// pdf-lib (~520 KB) chỉ được nạp khi in hoặc xem bản in lần đầu.
+const loadPdfLib = once(() => import('../vendor/pdf-lib/pdf-lib.esm.min.js'));
 
 // Mỗi lần in tối đa chừng này file: PDF gộp nằm trọn trong bộ nhớ trình duyệt, máy yếu sẽ không chịu nổi
 // hàng nghìn file một lúc. Cùng con số với app desktop.
 export const PRINT_CHUNK = 100;
 const IMAGE_MARGIN = 18; // pt (~6 mm), tránh vùng máy in không in tới được
-const [A4_WIDTH, A4_HEIGHT] = PageSizes.A4;
+// Khổ A4 tính bằng pt, đúng như PageSizes.A4 của pdf-lib (chép ra đây để không phải nạp thư viện sớm).
+const A4_WIDTH = 595.28;
+const A4_HEIGHT = 841.89;
 
 export class JobError extends Error {
   constructor(failures) {
@@ -119,6 +124,7 @@ const appendRasterized = async (out, bytes, item, rasterizePdf) => {
 const appendPdf = async (out, bytes, item, rasterizePdf) => {
   // ignoreEncryption + isEncrypted thay vì bắt EncryptedPDFError: pdf-lib biên dịch kiểu ES5 nên lỗi nó ném ra
   // chỉ là Error thường, `instanceof` luôn sai.
+  const { PDFDocument } = await loadPdfLib();
   const source = await PDFDocument.load(bytes, { ignoreEncryption: true });
   if (source.isEncrypted) {
     // PDF chỉ khoá quyền (cấm sửa/chép, vẫn mở xem được) rất hay gặp ở biểu mẫu chính thức. pdf-lib không
@@ -144,6 +150,7 @@ const appendPdf = async (out, bytes, item, rasterizePdf) => {
  * thay vì dừng ở file lỗi đầu tiên.
  */
 export const buildJob = async (items, { convertImage, rasterizePdf, title = 'QuickPrint' } = {}) => {
+  const { PDFDocument } = await loadPdfLib();
   const out = await PDFDocument.create();
   out.setTitle(title);
   const failures = [];

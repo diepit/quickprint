@@ -73,6 +73,10 @@ const isSkippedDir = name => name.startsWith('.') || name.startsWith('$') || nam
 /** Báo tiến độ mỗi khi quét thêm chừng này file, để thư mục lớn không trông như treo. */
 const PROGRESS_EVERY = 500;
 
+// Đọc cùng lúc chừng này thư mục: phần lớn thời gian quét là chờ ổ đĩa/ổ mạng trả danh sách, không phải tính toán.
+// Đo với 10.000 file / 2.220 thư mục: lần lượt 3,7 s; 4 → 2,3 s; 8 → 2,2 s; 16 → 2,6 s (chậm lại).
+const SCAN_WIDTH = 8;
+
 /**
  * Mọi file hỗ trợ trong thư mục và các thư mục con, đã sắp theo tên.
  * Thư mục con không đọc được (bị khoá quyền, ổ mạng rớt giữa chừng) thì bỏ qua và đếm vào `skippedDirs`,
@@ -81,10 +85,10 @@ const PROGRESS_EVERY = 500;
 export const scanFolder = async (handle, onProgress = () => {}) => {
   const entries = [];
   const skippedDirs = [];
-  // Duyệt bằng ngăn xếp thay vì đệ quy để cây thư mục sâu cũng không tràn stack.
+  // Hàng chờ thay vì đệ quy để cây thư mục sâu cũng không tràn stack.
   const pending = [{ dirHandle: handle, dir: '' }];
-  while (pending.length > 0) {
-    const { dirHandle, dir } = pending.pop();
+
+  const readDir = async ({ dirHandle, dir }) => {
     try {
       for await (const [name, child] of dirHandle.entries()) {
         if (child.kind === 'directory') {
@@ -105,7 +109,28 @@ export const scanFolder = async (handle, onProgress = () => {}) => {
       console.warn('Bỏ qua thư mục không đọc được:', dir, error);
       skippedDirs.push(dir);
     }
-  }
+  };
+
+  // Luôn giữ tối đa SCAN_WIDTH thư mục đang đọc; đọc xong một cái thì lấy tiếp từ hàng chờ (thư mục con vừa tìm thấy
+  // cũng vào hàng chờ). Hết hàng chờ và không còn cái nào đang đọc là xong.
+  let active = 0;
+  await new Promise((resolve, reject) => {
+    const pump = () => {
+      if (pending.length === 0 && active === 0) {
+        resolve();
+
+        return;
+      }
+      while (active < SCAN_WIDTH && pending.length > 0) {
+        active += 1;
+        readDir(pending.pop()).then(() => {
+          active -= 1;
+          pump();
+        }, reject);
+      }
+    };
+    pump();
+  });
 
   return { entries: entries.sort(compareByName), skippedDirs };
 };

@@ -73,6 +73,8 @@ export const makeEntry = (fileName, handle, folder = '', dir = '') => {
     handle,
     // Tìm cả theo tên thư mục con: gõ tên thư mục là ra mọi file trong đó.
     searchText: dir ? fold(`${dir} ${stem}`) : fold(stem),
+    // Chỉ tên file: kiểu Thư mục đã hiện thư mục khớp thành dòng riêng, file chỉ cần khớp theo tên của nó.
+    nameText: fold(stem),
     sortKey: naturalKey(stem),
     dirKey: naturalKey(dir),
   };
@@ -98,12 +100,17 @@ export const sortEntries = (entries, column, desc) => {
   return [...entries].sort(desc ? (a, b) => compare(b, a) : compare);
 };
 
-/** Mọi từ gõ vào phải có trong tên file (thứ tự từ không quan trọng). Giữ nguyên thứ tự của entries. */
-export const search = (entries, query) => {
+/**
+ * Mọi từ gõ vào phải có trong tên file (thứ tự từ không quan trọng). Giữ nguyên thứ tự của entries.
+ * `nameOnly`: không tính tên thư mục chứa file.
+ */
+export const search = (entries, query, { nameOnly = false } = {}) => {
   const words = fold(query).split(' ').filter(Boolean);
   if (words.length === 0) {
     return entries;
   }
 
-  return entries.filter(entry => words.every(word => entry.searchText.includes(word)));
+  const field = nameOnly ? 'nameText' : 'searchText';
+
+  return entries.filter(entry => words.every(word => entry[field].includes(word)));
 };

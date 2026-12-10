@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { makeEntry } from '../js/catalog.js';
-import { filesInDir, treeRows } from '../js/tree.js';
+import { breadcrumbs, browseRows, filesInDir, isInside, parentOf, treeRows } from '../js/tree.js';
 
 const entries = [
   makeEntry('a.pdf', null, 'Kho'),
@@ -26,4 +26,30 @@ test('mở một thư mục: hiện thư mục con và file bên trong, thụt m
 test('filesInDir lấy cả thư mục con, không lấy thư mục trùng tiền tố', () => {
   const more = [...entries, makeEntry('f.pdf', null, 'Kho', 'Thuoc2')];
   assert.deepEqual(filesInDir(more, 'Thuoc').map(entry => entry.fileName), ['b.pdf', 'c.pdf']);
+});
+
+test('Thư mục: chỉ thấy thư mục con trực tiếp (kèm số file mọi tầng) và file nằm ngay trong đó', () => {
+  const show2 = rows => rows.map(row => (row.type === 'dir' ? `+${row.path}(${row.count})` : `-${row.entry.fileName}`));
+  assert.deepEqual(show2(browseRows(entries, entries, '')), ['+Lo2(1)', '+Lo10(1)', '+Thuoc(2)', '-a.pdf']);
+  assert.deepEqual(show2(browseRows(entries, entries, 'Thuoc')), ['+Thuoc/Siro(1)', '-b.pdf']);
+});
+
+test('Thư mục khi tìm: thư mục khớp tên ở mọi tầng + file khớp được truyền vào', () => {
+  const hits = [entries[2]];
+  const rows = browseRows(entries, hits, '', name => name.toLowerCase().includes('siro'));
+  assert.deepEqual(
+    rows.map(row => (row.type === 'dir' ? row.path : row.entry.fileName)),
+    ['Thuoc/Siro', 'c.pdf'],
+  );
+});
+
+test('đường dẫn và thư mục cha', () => {
+  assert.deepEqual(breadcrumbs('Kho', 'Thuoc/Siro'), [
+    { name: 'Kho', path: '' },
+    { name: 'Thuoc', path: 'Thuoc' },
+    { name: 'Siro', path: 'Thuoc/Siro' },
+  ]);
+  assert.equal(parentOf('Thuoc/Siro'), 'Thuoc');
+  assert.equal(parentOf('Thuoc'), '');
+  assert.ok(isInside('Thuoc/Siro', 'Thuoc') && !isInside('Thuoc2', 'Thuoc') && isInside('x', ''));
 });

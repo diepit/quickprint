@@ -1,7 +1,7 @@
 // Chế độ "Xem theo thư mục": dựng các dòng của cây từ danh sách file phẳng. Không đụng giao diện để test bằng Node.
 import { compareParts, naturalKey } from './catalog.js';
 
-const newNode = (name, path) => ({ name, path, dirs: new Map(), files: [], count: 0 });
+const newNode = (name, path) => ({ name, path, key: naturalKey(name), dirs: new Map(), files: [], count: 0 });
 
 /** Gom file theo thư mục con; thứ tự file trong mỗi thư mục giữ nguyên như `entries` (đã sắp sẵn). */
 const buildTree = entries => {
@@ -32,7 +32,7 @@ const buildTree = entries => {
 export const treeRows = (entries, isOpen) => {
   const rows = [];
   const walk = (node, depth) => {
-    const dirs = [...node.dirs.values()].sort((a, b) => compareParts(naturalKey(a.name), naturalKey(b.name)));
+    const dirs = [...node.dirs.values()].sort((a, b) => compareParts(a.key, b.key));
     for (const dir of dirs) {
       const open = isOpen(dir.path);
       rows.push({ type: 'dir', path: dir.path, name: dir.name, depth, count: dir.count, open });
@@ -52,3 +52,65 @@ export const treeRows = (entries, isOpen) => {
 /** Mọi file nằm trong thư mục `path`, kể cả thư mục con của nó. */
 export const filesInDir = (entries, path) =>
   entries.filter(entry => entry.dir === path || entry.dir.startsWith(`${path}/`));
+
+// ---------- chế độ "Thư mục" (giống File Explorer) ----------
+
+/** `dir` nằm trong `cwd` (hoặc chính là `cwd`); `cwd` rỗng là thư mục gốc đã chọn. */
+export const isInside = (dir, cwd) => cwd === '' || dir === cwd || dir.startsWith(`${cwd}/`);
+
+/** Thư mục cha của `path` ('' khi đã ở cấp 1). */
+export const parentOf = path => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
+
+const lastPart = path => path.slice(path.lastIndexOf('/') + 1);
+
+/** Mọi đường dẫn thư mục (kể cả thư mục cha của chúng) nằm trong `cwd`, mỗi cái kèm số file bên trong. */
+const dirCounts = (entries, cwd) => {
+  const counts = new Map();
+  for (const entry of entries) {
+    if (!entry.dir || !isInside(entry.dir, cwd)) {
+      continue;
+    }
+    // Đếm cho thư mục chứa file và mọi thư mục cha của nó, dừng ở `cwd`.
+    let path = entry.dir;
+    while (path !== cwd && path !== '') {
+      counts.set(path, (counts.get(path) ?? 0) + 1);
+      const slash = path.lastIndexOf('/');
+      path = slash < 0 ? '' : path.slice(0, slash);
+    }
+  }
+
+  return counts;
+};
+
+const dirRowOf = (path, count) => ({ type: 'dir', path, name: lastPart(path), depth: 0, count, open: false });
+
+/**
+ * Các dòng của thư mục `cwd`: thư mục con (đứng trước, sắp tự nhiên) rồi tới file.
+ * Không tìm (`folderMatches` null): chỉ thư mục con trực tiếp và file nằm ngay trong `cwd`.
+ * Đang tìm: mọi thư mục ở mọi tầng dưới `cwd` có tên khớp (`folderMatches(tên)`), và `hits` là file khớp.
+ * `entries` là toàn bộ file (để đếm số file trong mỗi thư mục), `hits` là file sẽ hiện, đã sắp sẵn.
+ */
+export const browseRows = (entries, hits, cwd, folderMatches = null) => {
+  const counts = dirCounts(entries, cwd);
+  const keep = folderMatches ? path => folderMatches(lastPart(path)) : path => parentOf(path) === cwd;
+  // Tính khoá sắp xếp một lần cho mỗi thư mục, không tính lại trong mỗi lần so sánh (cây vài nghìn thư mục).
+  const dirs = [...counts.keys()]
+    .filter(keep)
+    .map(path => ({ path, key: naturalKey(path) }))
+    .sort((a, b) => compareParts(a.key, b.key))
+    .map(({ path }) => dirRowOf(path, counts.get(path)));
+  const files = folderMatches ? hits : hits.filter(entry => entry.dir === cwd);
+
+  return [...dirs, ...files.map(entry => ({ type: 'file', entry, depth: 0 }))];
+};
+
+/** Thanh đường dẫn: [{ name, path }] từ gốc tới `cwd`. */
+export const breadcrumbs = (rootName, cwd) => {
+  const crumbs = [{ name: rootName, path: '' }];
+  if (cwd) {
+    const parts = cwd.split('/');
+    parts.forEach((part, index) => crumbs.push({ name: part, path: parts.slice(0, index + 1).join('/') }));
+  }
+
+  return crumbs;
+};

@@ -37,3 +37,15 @@ test('quét cả thư mục con, bỏ thư mục ẩn/hệ thống, bỏ qua th�
 test('lỗi ở chính thư mục đã chọn thì báo ra ngoài', async () => {
   await assert.rejects(scanFolder(fakeDir('Kho', null)));
 });
+
+test('nhiều thư mục hơn số luồng đọc song song: không sót, không trùng', async () => {
+  const tree = {};
+  for (let i = 0; i < 30; i += 1) {
+    tree[`Kho ${i}`] = { [`a${i}.pdf`]: '', Con: { [`b${i}.pdf`]: '', Chau: { [`c${i}.pdf`]: '' } } };
+  }
+  const { entries, skippedDirs } = await scanFolder(fakeDir('Goc', tree));
+  assert.equal(entries.length, 90);
+  assert.equal(new Set(entries.map(entry => entry.key)).size, 90);
+  assert.deepEqual(skippedDirs, []);
+  assert.ok(entries.some(entry => entry.dir === 'Kho 29/Con/Chau'));
+});
