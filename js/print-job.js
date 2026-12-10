@@ -23,6 +23,20 @@ export class JobError extends Error {
   }
 }
 
+/**
+ * In 2 mặt: máy in xếp trang lẻ mặt trước, trang chẵn mặt sau, nên một bản có số trang lẻ sẽ để bản/file kế tiếp
+ * in vào mặt sau tờ cuối của nó. Chèn một trang trắng (cùng khổ với trang cuối) để bản kế tiếp sang tờ mới.
+ * Mỗi bản bắt đầu ở trang lẻ, nên chỉ cần xét tổng số trang đã có là chẵn hay lẻ.
+ */
+const padToSheet = out => {
+  const count = out.getPageCount();
+  if (count % 2 === 0) {
+    return;
+  }
+  const { width, height } = out.getPage(count - 1).getSize();
+  out.addPage([width, height]);
+};
+
 export const splitIntoChunks = (items, size = PRINT_CHUNK) => {
   const chunks = [];
   for (let i = 0; i < items.length; i += size) {
@@ -93,7 +107,7 @@ const embedImage = async (out, bytes, ext, convertImage) => {
   return out.embedPng(await convertImage(bytes, ext));
 };
 
-const appendImage = async (out, bytes, item, convertImage) => {
+const appendImage = async (out, bytes, item, convertImage, endCopy) => {
   const image = await embedImage(out, bytes, item.entry.ext, convertImage);
   // Ảnh ngang đặt lên trang A4 ngang để không bị thu nhỏ quá mức.
   const landscape = image.width > image.height;
@@ -104,11 +118,12 @@ const appendImage = async (out, bytes, item, convertImage) => {
   // Nhúng ảnh một lần, các bản sau dùng lại: bản in nhiều bản không phình theo số bản.
   for (let copy = 0; copy < item.copies; copy += 1) {
     out.addPage([width, height]).drawImage(image, { ...position, ...drawn });
+    endCopy(out);
   }
 };
 
 /** PDF bị khoá: in ảnh của từng trang (đã vẽ sẵn bằng pdf.js), mỗi trang nhúng một lần cho mọi bản. */
-const appendRasterized = async (out, bytes, item, rasterizePdf) => {
+const appendRasterized = async (out, bytes, item, rasterizePdf, endCopy) => {
   if (!rasterizePdf) {
     throw new Error('file PDF bị khoá (mật khẩu hoặc giới hạn quyền)');
   }
@@ -118,10 +133,11 @@ const appendRasterized = async (out, bytes, item, rasterizePdf) => {
     pages.forEach((page, index) => {
       out.addPage([page.width, page.height]).drawImage(images[index], { x: 0, y: 0, width: page.width, height: page.height });
     });
+    endCopy(out);
   }
 };
 
-const appendPdf = async (out, bytes, item, rasterizePdf) => {
+const appendPdf = async (out, bytes, item, rasterizePdf, endCopy) => {
   // ignoreEncryption + isEncrypted thay vì bắt EncryptedPDFError: pdf-lib biên dịch kiểu ES5 nên lỗi nó ném ra
   // chỉ là Error thường, `instanceof` luôn sai.
   const { PDFDocument } = await loadPdfLib();
@@ -129,7 +145,7 @@ const appendPdf = async (out, bytes, item, rasterizePdf) => {
   if (source.isEncrypted) {
     // PDF chỉ khoá quyền (cấm sửa/chép, vẫn mở xem được) rất hay gặp ở biểu mẫu chính thức. pdf-lib không
     // giải mã được nên vẽ lại bằng pdf.js; file cần mật khẩu để mở thì pdf.js báo "file có mật khẩu".
-    await appendRasterized(out, bytes, item, rasterizePdf);
+    await appendRasterized(out, bytes, item, rasterizePdf, endCopy);
 
     return;
   }
@@ -142,26 +158,28 @@ const appendPdf = async (out, bytes, item, rasterizePdf) => {
     for (const page of pages) {
       out.addPage(page);
     }
+    endCopy(out);
   }
 };
 
 /**
  * Trả về nội dung PDF đã gộp. File hỏng, có mật khẩu hay đã bị xoá đều được gom lại báo một lần theo tên,
- * thay vì dừng ở file lỗi đầu tiên.
+ * thay vì dừng ở file lỗi đầu tiên. `duplex`: in 2 mặt, mỗi file (và mỗi bản của nó) bắt đầu ở tờ mới.
  */
-export const buildJob = async (items, { convertImage, rasterizePdf, title = 'QuickPrint' } = {}) => {
+export const buildJob = async (items, { convertImage, rasterizePdf, duplex = false, title = 'QuickPrint' } = {}) => {
   const { PDFDocument } = await loadPdfLib();
   const out = await PDFDocument.create();
   out.setTitle(title);
+  const endCopy = duplex ? padToSheet : () => {};
   const failures = [];
   for (const item of items) {
     try {
       const file = await item.entry.handle.getFile();
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (item.entry.ext === '.pdf') {
-        await appendPdf(out, bytes, item, rasterizePdf);
+        await appendPdf(out, bytes, item, rasterizePdf, endCopy);
       } else {
-        await appendImage(out, bytes, item, convertImage);
+        await appendImage(out, bytes, item, convertImage, endCopy);
       }
     } catch (error) {
       failures.push(`${item.entry.fileName}: ${describe(error)}`);

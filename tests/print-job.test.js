@@ -108,3 +108,27 @@ test('đọc hướng xoay EXIF của JPG', () => {
   assert.equal(jpegOrientation(new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2])), 1);
   assert.equal(jpegOrientation(new Uint8Array([1, 2, 3])), 1);
 });
+
+test('in 2 mặt: chèn trang trắng sau mỗi bản có số trang lẻ để file/bản kế tiếp sang tờ mới', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qp-duplex-'));
+  const makePdf = async (name, count) => {
+    const doc = await PDFDocument.create();
+    for (let i = 0; i < count; i += 1) {
+      doc.addPage([300, 400]);
+    }
+    writeFileSync(join(dir, name), await doc.save());
+
+    return join(dir, name);
+  };
+  const three = await makePdf('ba.pdf', 3);
+  const two = await makePdf('hai.pdf', 2);
+  const png = join(MOCK, pick('.png'));
+  const items = () => [item(three, 2), item(two, 1), item(png, 1), item(three, 1)];
+
+  // 1 mặt: không thêm gì. 2 mặt: (3+1)×2 + 2 + (1+1) + (3+1).
+  assert.equal((await pageSizes(await buildJob(items()))).length, 3 * 2 + 2 + 1 + 3);
+  const sizes = await pageSizes(await buildJob(items(), { duplex: true }));
+  assert.equal(sizes.length, 4 * 2 + 2 + 2 + 4);
+  // Trang trắng cùng khổ với trang cuối của bản trước nó.
+  assert.deepEqual(sizes[3], { width: 300, height: 400 });
+});

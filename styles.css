@@ -1002,6 +1002,23 @@ button.big .i {
   font-size: 12px;
 }
 
+.duplex {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.duplex input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
 /* Cam kết an toàn dữ liệu: luôn hiện ở chân trang để người dùng yên tâm khi chọn thư mục tài liệu. */
 .privacy {
   display: flex;

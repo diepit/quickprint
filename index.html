@@ -230,13 +230,17 @@
     <footer class="footer">
       <div class="footer-text">
         <span id="status" class="status" role="status" aria-live="polite"></span>
-        <span class="hint">In khổ A4, 1 mặt. Trong hộp thoại in, chọn khổ giấy A4 và tỉ lệ "Vừa với trang".</span>
+        <span id="print-hint" class="hint">In khổ A4, 2 mặt: mỗi file bắt đầu ở tờ mới. Trong hộp thoại in, chọn "In 2 mặt" (Hai mặt), khổ A4 và tỉ lệ "Vừa với trang".</span>
         <span class="privacy">
           <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#shield-check" /></svg>
           Dữ liệu an toàn: file chỉ được đọc ngay trên máy của bạn, không tải lên mạng. Chúng tôi không thu thập hay
           lưu bất cứ dữ liệu nào của bạn.
         </span>
       </div>
+      <label class="duplex" title="Mỗi file (và mỗi bản) bắt đầu ở tờ mới, không in chung tờ với file khác">
+        <input type="checkbox" id="duplex" checked />
+        In 2 mặt
+      </label>
       <button type="button" id="review" class="big">
         <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#eye" /></svg>
         <span class="label">Xem bản in</span>

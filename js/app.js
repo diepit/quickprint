@@ -44,6 +44,7 @@ const initialView = () => {
 
 const state = {
   folder: null,
+  duplex: false,
   entries: [],
   hits: [],
   shown: [],
@@ -174,6 +175,17 @@ const preview = new Preview($('preview-canvas'), ({ title, pageLabel, error }) =
 // ---------- ẩn/hiện khung xem trước ----------
 
 const PREVIEW_KEY = 'quickprint.previewHidden';
+const DUPLEX_KEY = 'quickprint.duplex';
+
+/** In 2 mặt: bản gộp chèn trang trắng để mỗi file sang tờ mới; người dùng vẫn phải chọn 2 mặt trong hộp thoại in. */
+const setDuplex = duplex => {
+  state.duplex = duplex;
+  $('duplex').checked = duplex;
+  localStorage.setItem(DUPLEX_KEY, duplex ? '1' : '0');
+  $('print-hint').textContent = duplex
+    ? 'In khổ A4, 2 mặt: mỗi file bắt đầu ở tờ mới. Trong hộp thoại in, chọn "In 2 mặt" (Hai mặt), khổ A4 và tỉ lệ "Vừa với trang".'
+    : 'In khổ A4, 1 mặt. Trong hộp thoại in, chọn khổ giấy A4 và tỉ lệ "Vừa với trang".';
+};
 
 /** File cần xem: luôn ghi lại, nhưng chỉ mở và vẽ khi khung đang hiện (máy yếu đỡ tốn sức lúc ẩn). */
 const showPreview = entry => {
@@ -1007,6 +1019,7 @@ const reviewJob = async () => {
     const bytes = await buildJob(items, {
       convertImage: convertToPng,
       rasterizePdf,
+      duplex: state.duplex,
       title: jobTitle(items.length, ''),
     });
     showInTab(tab, pdfBlob(bytes));
@@ -1047,6 +1060,7 @@ const printChunk = async index => {
     bytes = await buildJob(run.chunks[index], {
       convertImage: convertToPng,
       rasterizePdf,
+      duplex: state.duplex,
       title: jobTitle(run.items, total > 1 ? ` phần ${index + 1}-${total}` : ''),
     });
   } catch (error) {
@@ -1206,6 +1220,7 @@ const bind = (id, handler) => $(id).addEventListener('click', handler);
 
 const bindEvents = () => {
   bindViews();
+  $('duplex').addEventListener('change', event => setDuplex(event.target.checked));
   bind('choose-folder', chooseFolder);
   bind('rescan', rescan);
   bind('close-folder', closeFolder);
@@ -1331,6 +1346,8 @@ const main = async () => {
   bindEvents();
   setupInstall();
   setPreviewHidden(initialPreviewHidden());
+  // Mặc định in 2 mặt (khách hàng in 2 mặt là chính); ai đã bỏ tick thì giữ theo lựa chọn đó.
+  setDuplex(localStorage.getItem(DUPLEX_KEY) !== '0');
   updateResultHeadings();
   refreshResults();
   renderQueue();
