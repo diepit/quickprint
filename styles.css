@@ -588,6 +588,125 @@ button.big .i {
   font-size: 12px;
 }
 
+/* ---------- công tắc "Xem theo thư mục" ---------- */
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch .track {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 0.15s;
+}
+
+.switch .track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transition: transform 0.15s;
+}
+
+.switch input:checked + .track {
+  background: var(--accent);
+}
+
+.switch input:checked + .track::after {
+  transform: translateX(14px);
+}
+
+.switch input:checked ~ span:last-child {
+  color: var(--accent);
+}
+
+.switch input:focus-visible + .track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- dòng cây thư mục ---------- */
+
+.grid td.tree-dir,
+.grid td.tree-file {
+  padding-left: calc(10px + var(--depth, 0) * 18px);
+}
+
+/* File thụt thêm bằng bề rộng mũi tên để thẳng hàng với icon thư mục cùng cấp. */
+.grid td.tree-file {
+  padding-left: calc(30px + var(--depth, 0) * 18px);
+}
+
+.tree-dir {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tree-dir .i {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+
+.tree-dir .caret {
+  margin-right: 4px;
+  color: var(--muted);
+  transition: transform 0.12s;
+}
+
+.dir-row[aria-expanded='true'] .caret {
+  transform: rotate(90deg);
+}
+
+.tree-dir .folder {
+  margin-right: 6px;
+  color: var(--accent);
+}
+
+.dir-count {
+  margin-left: 8px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Chỉ hiện khi thư mục đã chọn có thư mục con (JS gắn .has-dirs vào bảng). */
+.col-dir {
+  display: none;
+  width: 32%;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.grid.has-dirs .col-dir {
+  display: table-cell;
+}
+
 .col-check {
   width: 40px;
   text-align: center;

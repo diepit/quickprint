@@ -74,6 +74,11 @@
         <p id="search-help" class="search-help">Enter: chọn kết quả · Enter lần nữa: thêm vào hàng đợi · Esc: xoá ô tìm</p>
         <div class="pane-head">
           <h2 id="results-title">Danh sách file</h2>
+          <label class="switch" id="tree-switch" title="Hiện thư mục con dạng cây, bấm vào thư mục để mở/gập" hidden>
+            <input type="checkbox" id="tree-view" role="switch" />
+            <span class="track" aria-hidden="true"></span>
+            <span>Xem theo thư mục</span>
+          </label>
           <button type="button" id="add-all" class="soft" disabled>
             <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#plus" /></svg>
             <span class="label">Thêm tất cả vào hàng đợi in</span>
@@ -84,6 +89,7 @@
             <thead>
               <tr>
                 <th><button type="button" class="sort" data-sort="name">Tên file</button></th>
+                <th class="col-dir"><button type="button" class="sort" data-sort="dir">Thư mục</button></th>
                 <th class="col-kind"><button type="button" class="sort" data-sort="kind">Loại</button></th>
               </tr>
             </thead>
@@ -121,6 +127,7 @@
                 </th>
                 <th class="col-idx">#</th>
                 <th><button type="button" class="sort" data-queue-sort="name">Tên file</button></th>
+                <th class="col-dir"><button type="button" class="sort" data-queue-sort="dir">Thư mục</button></th>
                 <th class="col-kind"><button type="button" class="sort" data-queue-sort="kind">Loại</button></th>
                 <th class="col-copies">Bản</th>
               </tr>

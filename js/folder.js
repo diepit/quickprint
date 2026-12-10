@@ -67,14 +67,45 @@ export const folderPermission = handle => handle.queryPermission({ mode: 'read' 
 
 export const requestFolderPermission = async handle => (await handle.requestPermission({ mode: 'read' })) === 'granted';
 
-/** Danh sách file hỗ trợ trong thư mục (không vào thư mục con), đã sắp theo tên. */
-export const scanFolder = async handle => {
+// Thư mục ẩn/hệ thống ('.git', '$RECYCLE.BIN', 'System Volume Information') không chứa tài liệu cần in.
+const isSkippedDir = name => name.startsWith('.') || name.startsWith('$') || name === 'System Volume Information';
+
+/** Báo tiến độ mỗi khi quét thêm chừng này file, để thư mục lớn không trông như treo. */
+const PROGRESS_EVERY = 500;
+
+/**
+ * Mọi file hỗ trợ trong thư mục và các thư mục con, đã sắp theo tên.
+ * Thư mục con không đọc được (bị khoá quyền, ổ mạng rớt giữa chừng) thì bỏ qua và đếm vào `skippedDirs`,
+ * không làm hỏng cả lần quét. Chỉ lỗi ở chính thư mục đã chọn mới ném ra ngoài.
+ */
+export const scanFolder = async (handle, onProgress = () => {}) => {
   const entries = [];
-  for await (const [name, child] of handle.entries()) {
-    if (child.kind === 'file' && isSupported(name)) {
-      entries.push(makeEntry(name, child, handle.name));
+  const skippedDirs = [];
+  // Duyệt bằng ngăn xếp thay vì đệ quy để cây thư mục sâu cũng không tràn stack.
+  const pending = [{ dirHandle: handle, dir: '' }];
+  while (pending.length > 0) {
+    const { dirHandle, dir } = pending.pop();
+    try {
+      for await (const [name, child] of dirHandle.entries()) {
+        if (child.kind === 'directory') {
+          if (!isSkippedDir(name)) {
+            pending.push({ dirHandle: child, dir: dir ? `${dir}/${name}` : name });
+          }
+        } else if (isSupported(name)) {
+          entries.push(makeEntry(name, child, handle.name, dir));
+          if (entries.length % PROGRESS_EVERY === 0) {
+            onProgress(entries.length);
+          }
+        }
+      }
+    } catch (error) {
+      if (dirHandle === handle) {
+        throw error;
+      }
+      console.warn('Bỏ qua thư mục không đọc được:', dir, error);
+      skippedDirs.push(dir);
     }
   }
 
-  return entries.sort(compareByName);
+  return { entries: entries.sort(compareByName), skippedDirs };
 };

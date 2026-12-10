@@ -35,3 +35,23 @@ test('chỉ nhận đuôi PDF/ảnh, không phân biệt hoa thường', () => {
 test('key gồm cả thư mục: cùng tên ở hai thư mục là hai file khác nhau', () => {
   assert.notEqual(makeEntry('a.pdf', null, 'Kho 1').key, makeEntry('a.pdf', null, 'Kho 2').key);
 });
+
+test('thư mục con: tìm khớp cả tên thư mục, key khác nhau khi trùng tên file', () => {
+  const root = makeEntry('Don.pdf', null, 'Kho');
+  const nested = makeEntry('Don.pdf', null, 'Kho', 'Thuốc/Siro');
+  const other = makeEntry('Mau.pdf', null, 'Kho', 'Hoa chat');
+  assert.notEqual(root.key, nested.key);
+  assert.deepEqual(search([root, nested, other], 'thuoc siro'), [nested]);
+  assert.deepEqual(search([root, nested, other], 'siro don'), [nested]);
+});
+
+test('sắp theo thư mục: file ở gốc trước, thư mục con theo thứ tự tự nhiên, rồi theo tên', () => {
+  const entries = [
+    makeEntry('b.pdf', null, 'Kho', 'Lo10'),
+    makeEntry('a.pdf', null, 'Kho', 'Lo2'),
+    makeEntry('c.pdf', null, 'Kho'),
+    makeEntry('a.pdf', null, 'Kho', 'Lo10'),
+  ];
+  const order = sortEntries(entries, 'dir', false).map(entry => `${entry.dir}/${entry.fileName}`);
+  assert.deepEqual(order, ['/c.pdf', 'Lo2/a.pdf', 'Lo10/a.pdf', 'Lo10/b.pdf']);
+});

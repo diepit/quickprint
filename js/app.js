@@ -16,6 +16,7 @@ import { Preview } from './preview.js';
 import { JobError, PRINT_CHUNK, buildJob, splitIntoChunks } from './print-job.js';
 import { MAX_COPIES, PrintQueue } from './queue.js';
 import { RowSelection } from './selection.js';
+import { filesInDir, treeRows } from './tree.js';
 
 // Giới hạn số dòng vẽ ra để máy yếu không bị khựng khi chưa gõ gì; gõ thêm để lọc.
 const MAX_ROWS = 200;
@@ -24,6 +25,8 @@ const BIG_BATCH = 200;
 // Hộp thoại báo file trùng chỉ liệt kê chừng này tên, còn lại gộp thành "… và N file khác".
 const DUP_LIST_LIMIT = 8;
 const SEARCH_DELAY_MS = 180;
+const DOUBLE_CLICK_MS = 600;
+const TREE_KEY = 'quickprint.treeView';
 const SELECT_HINT = 'Chọn dòng trong hàng đợi trước (giữ Ctrl/Shift để chọn nhiều).';
 
 const $ = id => document.getElementById(id);
@@ -40,6 +43,13 @@ const state = {
   /** Khung xem trước đang ẩn, và file sẽ hiện khi mở lại khung. */
   previewHidden: false,
   previewEntry: null,
+  /** Chế độ "Xem theo thư mục"; các thư mục đang mở (khi không tìm) và đã gập tay (khi đang tìm). */
+  treeView: localStorage.getItem(TREE_KEY) === '1',
+  treeOpen: new Set(),
+  treeClosed: new Set(),
+  searching: false,
+  lastQuery: '',
+  dirClickAt: 0,
   /** Lời nhắc cho khung danh sách khi còn trống mà đã có thư mục: đang quét, quét lỗi, chờ cấp quyền. */
   folderNote: '',
   /** Đợt in đang dở: các phần (mỗi phần tối đa PRINT_CHUNK file), số phần đã mở hộp thoại in, số phần đã xoá. */
@@ -243,12 +253,12 @@ const installApp = async () => {
 
 const results = new RowSelection($('results-table'), {
   onChange: () => {
-    const entry = state.shown[results.cursor];
-    if (entry) {
-      showPreview(entry);
+    const row = state.shown[results.cursor];
+    if (row?.type === 'file') {
+      showPreview(row.entry);
     }
   },
-  onActivate: () => addSelected(),
+  onActivate: () => activateResults(),
 });
 
 const queueSelection = new RowSelection($('queue-table'), {
@@ -276,6 +286,9 @@ const showFolder = handle => {
 
 /** `quiet`: lúc mở app thì lỗi chỉ báo ở dòng trạng thái (ổ mạng/USB chưa sẵn sàng là chuyện thường). */
 const startScan = async (handle, quiet = false) => {
+  if (state.folder !== handle) {
+    state.treeOpen.clear();
+  }
   state.folder = handle;
   showFolder(handle);
   setStatus('Đang quét thư mục…');
@@ -283,14 +296,19 @@ const startScan = async (handle, quiet = false) => {
   refreshResults();
   const token = ++state.scanToken;
   try {
-    const entries = await scanFolder(handle);
+    const { entries, skippedDirs } = await scanFolder(handle, found => {
+      if (token === state.scanToken) {
+        setStatus(`Đang quét thư mục… đã thấy ${found} file.`);
+      }
+    });
     // Người dùng đã đóng thư mục hoặc chọn thư mục khác trong lúc quét: bỏ kết quả cũ.
     if (token !== state.scanToken) {
       return;
     }
     state.entries = sortEntries(entries, state.sort.column, state.sort.desc);
     state.folderNote = '';
-    setStatus(`Đã quét ${entries.length} file.`);
+    const skipped = skippedDirs.length > 0 ? ` Không đọc được ${skippedDirs.length} thư mục con.` : '';
+    setStatus(`Đã quét ${entries.length} file.${skipped}`);
     refreshResults();
   } catch (error) {
     if (token !== state.scanToken) {
@@ -350,6 +368,7 @@ const rescan = async () => {
 const closeFolder = async () => {
   state.scanToken += 1; // lần quét đang chạy dở (nếu có) sẽ bị bỏ qua khi xong
   state.folder = null;
+  state.treeOpen.clear();
   state.folderNote = '';
   state.entries = [];
   await forgetFolder();
@@ -364,29 +383,91 @@ const closeFolder = async () => {
 
 // ---------- danh sách file & tìm kiếm ----------
 
+const COLUMN_TITLES = { name: 'Tên file', dir: 'Thư mục', kind: 'Loại' };
+
 const updateResultHeadings = () => {
   for (const button of document.querySelectorAll('[data-sort]')) {
     const column = button.dataset.sort;
-    const title = column === 'kind' ? 'Loại' : 'Tên file';
+    const title = COLUMN_TITLES[column];
     const arrow = state.sort.desc ? ' ▼' : ' ▲';
     button.textContent = column === state.sort.column ? title + arrow : title;
   }
 };
 
+/** Cột Thư mục chỉ hiện khi có file nằm trong thư mục con; thư mục phẳng thì giữ bảng gọn như cũ. */
+const showDirColumn = (tableId, entries) => {
+  $(tableId).classList.toggle('has-dirs', entries.some(entry => entry.dir));
+};
+
+const hasSubfolders = () => state.entries.some(entry => entry.dir);
+
+/** Chế độ cây chỉ có nghĩa khi thư mục có thư mục con. */
+const treeActive = () => state.treeView && hasSubfolders();
+
+/**
+ * Khi đang tìm thì mọi thư mục chứa kết quả tự mở (để thấy ngay file khớp), người dùng vẫn gập lại được;
+ * khi không tìm thì thư mục gập sẵn, bấm mới mở.
+ */
+const isDirOpen = path => (state.searching ? !state.treeClosed.has(path) : state.treeOpen.has(path));
+
+const fileRow = (row, index, tree) => {
+  const { entry } = row;
+  const name = textCell(entry.name);
+  if (tree) {
+    name.className = 'tree-file';
+    name.style.setProperty('--depth', String(row.depth));
+  }
+
+  return makeRow(`r-${index}`, [name, textCell(entry.dir, 'col-dir'), textCell(entry.kind, 'col-kind')]);
+};
+
+const dirRow = (row, index) => {
+  const name = document.createElement('td');
+  name.className = 'tree-dir';
+  name.style.setProperty('--depth', String(row.depth));
+  name.title = row.path;
+  name.innerHTML =
+    '<svg class="i caret" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#caret-right" /></svg>' +
+    '<svg class="i folder" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#folder" /></svg>';
+  const label = document.createElement('span');
+  label.className = 'dir-name';
+  label.textContent = row.name;
+  const count = document.createElement('span');
+  count.className = 'dir-count';
+  count.textContent = `${row.count} file`;
+  name.append(label, count);
+  const element = makeRow(`r-${index}`, [name, textCell('', 'col-dir'), textCell('', 'col-kind')]);
+  element.classList.add('dir-row');
+  element.setAttribute('aria-expanded', String(row.open));
+
+  return element;
+};
+
 const refreshResults = () => {
   clearTimeout(state.searchTimer);
   state.searchTimer = 0;
-  state.hits = search(state.entries, $('search').value);
-  state.shown = state.hits.slice(0, MAX_ROWS);
-  const rows = state.shown.map((entry, index) =>
-    makeRow(`r-${index}`, [textCell(entry.name), textCell(entry.kind, 'col-kind')]),
-  );
+  const query = $('search').value.trim();
+  // Đổi từ khoá tìm thì quên các thư mục người dùng đã gập trong lần tìm trước.
+  if (query !== state.lastQuery) {
+    state.treeClosed.clear();
+    state.lastQuery = query;
+  }
+  state.searching = query !== '';
+  state.hits = search(state.entries, query);
+  const tree = treeActive();
+  const allRows = tree ? treeRows(state.hits, isDirOpen) : state.hits.map(entry => ({ type: 'file', entry, depth: 0 }));
+  state.shown = allRows.slice(0, MAX_ROWS);
+  const rows = state.shown.map((row, index) => (row.type === 'dir' ? dirRow(row, index) : fileRow(row, index, tree)));
+  // Ở chế độ cây, cây đã cho thấy file nằm đâu nên không cần cột Thư mục.
+  showDirColumn('results-table', tree ? [] : state.entries);
+  $('tree-switch').hidden = !hasSubfolders();
   $('results').replaceChildren(...rows);
   results.reset();
-  const hidden = state.hits.length > state.shown.length;
-  const count = hidden ? `${state.shown.length}/${state.hits.length}` : String(state.hits.length);
+  const hidden = allRows.length > state.shown.length;
+  const shownFiles = state.shown.filter(row => row.type === 'file').length;
+  const count = hidden && !tree ? `${shownFiles}/${state.hits.length}` : String(state.hits.length);
   setHeading('results-title', 'Danh sách file', state.entries.length > 0 ? count : '');
-  $('results-more').textContent = `Chỉ hiện ${state.shown.length} file đầu tiên. Gõ thêm chữ vào ô tìm để lọc.`;
+  $('results-more').textContent = `Chỉ hiện ${state.shown.length} dòng đầu tiên. Gõ thêm chữ vào ô tìm để lọc.`;
   $('results-more').hidden = !hidden;
   const addAllText = state.hits.length > 0 ? `Thêm tất cả ${state.hits.length} file` : 'Thêm tất cả';
   setLabel('add-all', `${addAllText} vào hàng đợi in`);
@@ -460,6 +541,7 @@ const queueRow = (item, index) => {
     checkCell,
     textCell(String(index + 1), 'col-idx'),
     textCell(item.entry.name),
+    textCell(item.entry.dir, 'col-dir'),
     textCell(item.entry.kind, 'col-kind'),
     textCell(String(item.copies), 'col-copies'),
   ]);
@@ -476,7 +558,7 @@ const updateQueueRows = indexes => {
     const row = body.rows[index];
     row.querySelector('input').checked = item.checked;
     row.classList.toggle('unchecked', !item.checked);
-    row.cells[4].textContent = String(item.copies);
+    row.querySelector('.col-copies').textContent = String(item.copies);
   }
   updateQueueSummary();
 };
@@ -495,13 +577,14 @@ const updateQueueSummary = () => {
 const updateQueueHeadings = () => {
   for (const button of document.querySelectorAll('[data-queue-sort]')) {
     const column = button.dataset.queueSort;
-    const title = column === 'kind' ? 'Loại' : 'Tên file';
+    const title = COLUMN_TITLES[column];
     const arrow = queue.sort?.desc ? ' ▼' : ' ▲';
     button.textContent = queue.sort?.column === column ? title + arrow : title;
   }
 };
 
 const renderQueue = (select = []) => {
+  showDirColumn('queue-table', queue.items.map(item => item.entry));
   $('queue').replaceChildren(...queue.items.map(queueRow));
   queueSelection.reset();
   if (select.length > 0) {
@@ -577,14 +660,62 @@ const addMany = async entries => {
 
 /** Nút ➜ / Enter / bấm đúp: chuyển các dòng đang chọn bên danh sách file sang hàng đợi. */
 const addSelected = async () => {
-  const entries = results.indexes().map(index => state.shown[index]);
-  if (entries.length === 0) {
+  const rows = results.indexes().map(index => state.shown[index]);
+  if (rows.length === 0) {
     setStatus('Chọn file ở danh sách bên trái trước (giữ Ctrl/Shift để chọn nhiều).');
 
     return;
   }
+  const dirs = rows.filter(row => row.type === 'dir');
+  // Chọn dòng thư mục = lấy mọi file (khớp ô tìm) bên trong nó; Set để file vừa được chọn riêng vừa nằm trong thư mục chỉ tính một lần.
+  const entries = [
+    ...new Set(rows.flatMap(row => (row.type === 'dir' ? filesInDir(state.hits, row.path) : [row.entry]))),
+  ];
+  if (dirs.length > 0) {
+    const where = dirs.length === 1 ? `thư mục "${dirs[0].path}"` : `${dirs.length} thư mục đã chọn`;
+    if (!(await confirmYes(`Thêm ${entries.length} file trong ${where} vào hàng đợi?`))) {
+      return;
+    }
+  }
   await (entries.length === 1 ? addOne(entries[0]) : addMany(entries));
   focusSearch();
+};
+
+/** Mở/gập thư mục ở dòng `index`, rồi đứng lại đúng dòng đó. */
+const toggleDir = (index, open) => {
+  const row = state.shown[index];
+  if (row?.type !== 'dir' || row.open === open) {
+    return;
+  }
+  const opened = open ?? !row.open;
+  if (state.searching) {
+    if (opened) {
+      state.treeClosed.delete(row.path);
+    } else {
+      state.treeClosed.add(row.path);
+    }
+  } else if (opened) {
+    state.treeOpen.add(row.path);
+  } else {
+    state.treeOpen.delete(row.path);
+  }
+  refreshResults();
+  results.set([index]);
+  $(`r-${index}`)?.scrollIntoView({ block: 'nearest' });
+};
+
+/** Bấm đúp / Enter: trên một dòng thư mục thì mở/gập; còn lại thì thêm vào hàng đợi như cũ. */
+const activateResults = async () => {
+  const indexes = results.indexes();
+  if (indexes.length === 1 && state.shown[indexes[0]]?.type === 'dir') {
+    // Bấm đúp = hai cú bấm đơn (mỗi cú đã mở/gập) + sự kiện bấm đúp: bỏ qua cái sau, kẻo thư mục mở ra rồi gập ngay.
+    if (performance.now() - state.dirClickAt > DOUBLE_CLICK_MS) {
+      toggleDir(indexes[0]);
+    }
+
+    return;
+  }
+  await addSelected();
 };
 
 const addAll = async () => {
@@ -593,7 +724,7 @@ const addAll = async () => {
     return;
   }
   // Danh sách chỉ vẽ MAX_ROWS dòng đầu, nhưng nút này thêm mọi file khớp: nói rõ để người dùng không bất ngờ.
-  const unseen = hits.length - state.shown.length;
+  const unseen = hits.length - state.shown.filter(row => row.type === 'file').length;
   const scope = $('search').value.trim() ? 'khớp ô tìm' : 'trong thư mục';
   let message = `Thêm ${hits.length} file đang hiện trong danh sách vào hàng đợi?`;
   if (unseen > 0) {
@@ -886,11 +1017,46 @@ const openCurrentFile = async () => {
   }
 };
 
+// ---------- xem theo thư mục ----------
+
+const setTreeView = on => {
+  state.treeView = on;
+  $('tree-view').checked = on;
+  localStorage.setItem(TREE_KEY, on ? '1' : '0');
+  refreshResults();
+};
+
+const bindTree = () => {
+  $('tree-view').checked = state.treeView;
+  $('tree-view').addEventListener('change', event => setTreeView(event.target.checked));
+  // Bấm một lần vào dòng thư mục là mở/gập (Ctrl/Shift+bấm thì chỉ chọn, để chọn nhiều thư mục).
+  $('results').addEventListener('click', event => {
+    const row = event.target.closest('tr.dir-row');
+    if (!row || event.detail !== 1 || event.ctrlKey || event.shiftKey) {
+      return;
+    }
+    state.dirClickAt = performance.now();
+    toggleDir(row.sectionRowIndex);
+  });
+  // → mở, ← gập (như cây thư mục của Windows).
+  $('results-table').addEventListener('keydown', event => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
+      return;
+    }
+    const { cursor } = results;
+    if (state.shown[cursor]?.type === 'dir') {
+      event.preventDefault();
+      toggleDir(cursor, event.key === 'ArrowRight');
+    }
+  });
+};
+
 // ---------- khởi động ----------
 
 const bind = (id, handler) => $(id).addEventListener('click', handler);
 
 const bindEvents = () => {
+  bindTree();
   bind('choose-folder', chooseFolder);
   bind('rescan', rescan);
   bind('close-folder', closeFolder);

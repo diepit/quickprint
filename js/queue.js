@@ -1,5 +1,5 @@
 // Hàng đợi in: cùng quy tắc với app desktop (app/ui.py). Không đụng tới giao diện để test được bằng Node.
-import { compareByKind, compareByName } from './catalog.js';
+import { comparerFor } from './catalog.js';
 
 export const MAX_COPIES = 99;
 
@@ -111,7 +111,7 @@ export class PrintQueue {
   /** Bấm tiêu đề cột: lần đầu A→Z, bấm lại cùng cột thì Z→A. Thứ tự mới là thứ tự in thật. */
   sortBy(column) {
     const desc = this.sort?.column === column ? !this.sort.desc : false;
-    const compare = column === 'kind' ? compareByKind : compareByName;
+    const compare = comparerFor(column);
     this.items.sort((a, b) => (desc ? compare(b.entry, a.entry) : compare(a.entry, b.entry)));
     this.sort = { column, desc };
 

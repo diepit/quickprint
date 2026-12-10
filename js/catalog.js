@@ -2,8 +2,8 @@
 // Không tách tên thành mã / tên / lô: format tên file chưa cố định, tìm trên cả tên là cách không bao giờ đoán sai.
 
 export const SUPPORTED_EXTENSIONS = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff']);
-// '-', '_', '.', dấu cách đều coi là khoảng trắng: gõ 'siro ho' vẫn khớp 'Siro-ho' và 'Siro_ho'.
-const SEPARATORS = /[\s_\-.]+/g;
+// '-', '_', '.', '/', dấu cách đều coi là khoảng trắng: gõ 'siro ho' vẫn khớp 'Siro-ho', 'Siro_ho' và 'Siro/ho'.
+const SEPARATORS = /[\s_\-./\\]+/g;
 const COMBINING_MARKS = /\p{M}/gu;
 
 export const fold = text =>
@@ -32,7 +32,7 @@ const compareText = (a, b) => {
   return a < b ? -1 : 1;
 };
 
-const compareParts = (a, b) => {
+export const compareParts = (a, b) => {
   const length = Math.min(a.length, b.length);
   for (let i = 0; i < length; i += 1) {
     const [tagA, valueA] = a[i];
@@ -56,30 +56,44 @@ export const isSupported = name => SUPPORTED_EXTENSIONS.has(extensionOf(name));
 
 /**
  * `handle` là FileSystemFileHandle trên trình duyệt; trong test có thể là bất cứ thứ gì có getFile().
- * `folder` là tên thư mục: hàng đợi vẫn giữ sau khi đổi thư mục, nên nhận diện file bằng cả thư mục lẫn tên.
+ * `folder` là tên thư mục đã chọn: hàng đợi vẫn giữ sau khi đổi thư mục, nên nhận diện file bằng cả thư mục lẫn tên.
+ * `dir` là đường dẫn thư mục con bên trong thư mục đã chọn ('' khi file nằm ngay trong đó), vd 'Thuoc/Siro'.
  */
-export const makeEntry = (fileName, handle, folder = '') => {
+export const makeEntry = (fileName, handle, folder = '', dir = '') => {
   const ext = extensionOf(fileName);
   const stem = ext ? fileName.slice(0, -ext.length) : fileName;
 
   return {
-    key: `${folder}/${fileName}`,
+    key: dir ? `${folder}/${dir}/${fileName}` : `${folder}/${fileName}`,
     fileName,
     name: stem,
     kind: ext.slice(1).toUpperCase(),
     ext,
+    dir,
     handle,
-    searchText: fold(stem),
+    // Tìm cả theo tên thư mục con: gõ tên thư mục là ra mọi file trong đó.
+    searchText: dir ? fold(`${dir} ${stem}`) : fold(stem),
     sortKey: naturalKey(stem),
+    dirKey: naturalKey(dir),
   };
 };
 
-export const compareByName = (a, b) => compareParts(a.sortKey, b.sortKey) || compareText(a.ext, b.ext);
+const compareDirs = (a, b) => compareParts(a.dirKey, b.dirKey);
+
+export const compareByName = (a, b) =>
+  compareParts(a.sortKey, b.sortKey) || compareText(a.ext, b.ext) || compareDirs(a, b);
 
 export const compareByKind = (a, b) => compareText(a.kind, b.kind) || compareByName(a, b);
 
+/** File nằm ngay trong thư mục đã chọn ('' ) đứng trước, rồi tới từng thư mục con theo thứ tự tự nhiên. */
+export const compareByDir = (a, b) => compareDirs(a, b) || compareByName(a, b);
+
+const COMPARERS = { name: compareByName, kind: compareByKind, dir: compareByDir };
+
+export const comparerFor = column => COMPARERS[column] ?? compareByName;
+
 export const sortEntries = (entries, column, desc) => {
-  const compare = column === 'kind' ? compareByKind : compareByName;
+  const compare = comparerFor(column);
 
   return [...entries].sort(desc ? (a, b) => compare(b, a) : compare);
 };
