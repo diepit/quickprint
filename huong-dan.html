@@ -210,6 +210,8 @@
             khỏi hỏi lại. Nếu chỉ có nút <b>Cho phép</b> thì bấm nút đó.</li>
           <li>Lần sau mở app, nếu trình duyệt cần hỏi lại quyền, app hiện hộp <b>Mở lại thư mục</b>: bấm Mở lại.</li>
         </ol>
+        <p>App đọc cả các <b>thư mục con</b> bên trong (mọi tầng), nên có thể chọn luôn thư mục ngoài cùng. Thư mục ẩn
+          hoặc thư mục hệ thống được bỏ qua. Cách xem file trong thư mục con: xem mục 4.</p>
         <p>Nút <b>Đổi thư mục</b> để chọn thư mục khác, nút quét lại khi vừa chép thêm file, nút <b>✕</b> để đóng thư
           mục (hàng đợi vẫn giữ nguyên).</p>
         <figure class="shot">
@@ -234,8 +236,8 @@
             bấm <kbd>↓</kbd> là đi tiếp từ dòng vừa chọn.</li>
           <li>Chọn nhiều file: giữ <kbd>Ctrl</kbd> bấm từng dòng, hoặc giữ <kbd>Shift</kbd> chọn một đoạn.</li>
           <li>Nút <b>Thêm tất cả N file vào hàng đợi in</b> thêm mọi file khớp ô tìm (ô tìm trống là cả thư mục).</li>
-          <li>Danh sách chỉ hiện 200 file đầu để máy không bị chậm. Gõ thêm chữ để lọc ra file cần tìm.</li>
-          <li>Bấm tiêu đề cột <b>Tên file</b> hoặc <b>Loại</b> để sắp xếp, bấm lại để đảo chiều.</li>
+          <li>Danh sách chỉ hiện 200 dòng đầu để máy không bị chậm. Gõ thêm chữ để lọc ra file cần tìm.</li>
+          <li>Bấm tiêu đề cột <b>Tên file</b>, <b>Thư mục</b> hoặc <b>Loại</b> để sắp xếp, bấm lại để đảo chiều.</li>
         </ul>
         <figure class="shot">
           <img src="guide/3-tim-va-them.jpg" alt="Tìm file và thêm vào hàng đợi" width="776" height="378" loading="lazy" />
@@ -251,7 +253,51 @@
       </section>
 
       <section>
-        <h2>4. Hàng đợi in</h2>
+        <h2>4. Thư mục có thư mục con: ba kiểu xem</h2>
+        <p>Khi thư mục đã chọn có thư mục con, đầu khung Danh sách file có ô chọn <b>kiểu xem</b>. App nhớ kiểu bạn
+          chọn cho lần sau.</p>
+        <ul>
+          <li><b>Danh sách</b>: mọi file ở mọi tầng trong một danh sách. Cột <b>Thư mục</b> cho biết file nằm ở đâu.
+            Gõ tên thư mục vào ô tìm là ra các file trong thư mục đó.</li>
+          <li><b>Cây</b>: thư mục hiện dạng cây. Bấm vào dòng thư mục để mở hoặc gập (phím <kbd>→</kbd> mở,
+            <kbd>←</kbd> gập). Khi tìm, các thư mục có file khớp tự mở ra.</li>
+          <li><b>Thư mục</b>: giống File Explorer, chỉ hiện thư mục con và file của thư mục đang xem.
+            <ul>
+              <li>Bấm đúp (hoặc <kbd>Enter</kbd>) vào thư mục để vào trong.</li>
+              <li>Nút <b>↑</b> hoặc phím <kbd>Backspace</kbd> để ra thư mục cha. Bấm tên trên thanh đường dẫn để nhảy
+                về cấp đó.</li>
+              <li>Ô tìm chỉ tìm trong thư mục đang xem và các thư mục con của nó: ra cả thư mục lẫn file có tên khớp.</li>
+              <li><b>Thêm tất cả</b> chỉ thêm các file đang thấy trong thư mục này, không gồm thư mục con.</li>
+            </ul>
+          </li>
+        </ul>
+        <p>Ở kiểu <b>Cây</b> và <b>Thư mục</b>: chọn một dòng thư mục rồi bấm <b>Thêm</b> để thêm mọi file bên trong
+          (kể cả các thư mục con của nó). App hỏi lại trước khi thêm.</p>
+        <figure class="shot">
+          <img src="guide/9-kieu-thu-muc.jpg" alt="Kiểu xem Thư mục giống File Explorer" width="691" height="412" loading="lazy" />
+          <figcaption>
+            <ol class="legend">
+            <li>Ô chọn kiểu xem: <b>Danh sách</b>, <b>Cây</b>, <b>Thư mục</b>.</li>
+            <li>Thanh đường dẫn: thư mục đang xem; bấm tên một cấp để nhảy về đó.</li>
+            <li>Nút <b>↑</b>: ra thư mục cha (hoặc phím Backspace).</li>
+            <li>Dòng thư mục kèm số file bên trong: bấm đúp để vào, hoặc chọn rồi bấm <b>Thêm</b> để thêm cả thư mục.</li>
+            </ol>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="guide/10-kieu-cay.jpg" alt="Kiểu xem Cây" width="691" height="488" loading="lazy" />
+          <figcaption>
+            <ol class="legend">
+            <li>Kiểu <b>Cây</b> đang được chọn.</li>
+            <li>Thư mục đang gập (mũi tên sang phải): bấm vào để mở.</li>
+            <li>Thư mục đang mở (mũi tên xuống): các thư mục con và file bên trong thụt vào; bấm lần nữa để gập.</li>
+            </ol>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section>
+        <h2>5. Hàng đợi in</h2>
         <ul>
           <li>Ô tick ở mỗi dòng: chỉ file được tick mới được in. Ô tick ở tiêu đề để tick hoặc bỏ tick tất cả.</li>
           <li><b>+ 1 bản</b> / <b>− 1 bản</b> đổi số bản (phím <kbd>+</kbd> <kbd>−</kbd>). Nút mũi tên lên, xuống để
@@ -275,7 +321,7 @@
       </section>
 
       <section>
-        <h2>5. Xem trước</h2>
+        <h2>6. Xem trước</h2>
         <p>Khung xem trước mặc định ẩn để danh sách rộng hơn. Bấm dải <b>« Xem trước</b> ở mép phải để mở, bấm
           <b>»</b> để ẩn lại. App nhớ lựa chọn này cho lần sau.</p>
         <div class="shots-2">
@@ -300,7 +346,7 @@
       </section>
 
       <section>
-        <h2>6. In</h2>
+        <h2>7. In</h2>
         <ol>
           <li><b>Xem bản in</b> để xem toàn bộ các trang sẽ in, trong một thẻ mới.</li>
           <li>Bấm <b>In các file đã tick</b>, rồi bấm <b>In</b> trong hộp nhắc của app.</li>
@@ -352,6 +398,8 @@
           <li><b>Không chọn được thư mục:</b> dùng Edge hoặc Chrome, không dùng Firefox.</li>
           <li><b>Không thấy tính năng mới:</b> bấm <kbd>Ctrl</kbd> + <kbd>F5</kbd> để tải lại trang. App đã cài tự
             cập nhật ở lần mở sau (có khi cần mở lại thêm một lần).</li>
+          <li><b>Thư mục rất lớn (hàng chục nghìn file) hoặc nằm trên ổ mạng:</b> lần quét đầu có thể mất vài giây
+            tới vài chục giây; dòng trạng thái dưới cùng báo số file đã quét được. Sau đó tìm và mở thư mục vẫn nhanh.</li>
           <li><b>Một file báo lỗi khi in:</b> file có thể đã bị xoá, đổi tên hoặc đang mở trong chương trình khác.
             Đóng chương trình đó rồi in lại.</li>
         </ul>

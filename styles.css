@@ -413,15 +413,21 @@ button.big .i {
 }
 
 .pane-head {
+  flex-wrap: wrap;
   margin-bottom: 6px;
 }
 
+.pane-head #add-all {
+  margin-left: auto;
+}
+
+/* Màn hình hẹp: tiêu đề giữ đủ chữ và số đếm; ô chọn kiểu xem và nút Thêm tất cả xuống dòng thay vì cắt tiêu đề. */
 .pane-head h2 {
   display: flex;
   flex: 1;
   align-items: center;
   gap: 6px;
-  min-width: 0;
+  min-width: max-content;
   overflow: hidden;
   white-space: nowrap;
 }
