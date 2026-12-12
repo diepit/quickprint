@@ -253,27 +253,17 @@ export const textMatches = (text, query, exact = false) => {
   return parts.length > 0 && parts.some(part => partMatches(part, fold(text), exactFold(text)));
 };
 
-/** Vị trí (0 đầu, 1 giữa, 2 cuối, 3 không có) của `term` bắt đầu ở `at` trong `text`. */
-const positionClass = (text, term, at) => {
-  if (at < 0) {
-    return 3;
-  }
-  if (at === 0) {
-    return 0;
-  }
-
-  return at + term.length === text.length ? 2 : 1;
-};
-
-/** Vị trí tốt nhất của ô tìm trong tên file; 3 khi chỉ khớp tên thư mục chứa file. */
-const matchRank = (entry, parts) => {
-  let best = 3;
+/** Vị trí (số ký tự tính từ đầu tên) sớm nhất của ô tìm trong tên file; Infinity khi chỉ khớp tên thư mục. */
+const matchIndex = (entry, parts) => {
+  let best = Infinity;
   for (const part of parts) {
-    const terms = part.exact
-      ? [[entry.exactName, part.phrase, phrasePositions(entry.exactName, part.phrase)[0] ?? -1]]
-      : part.words.map(word => [entry.nameText, word, entry.nameText.indexOf(word)]);
-    for (const [text, term, at] of terms) {
-      best = Math.min(best, positionClass(text, term, at));
+    const found = part.exact
+      ? [phrasePositions(entry.exactName, part.phrase)[0] ?? -1]
+      : part.words.map(word => entry.nameText.indexOf(word));
+    for (const at of found) {
+      if (at >= 0) {
+        best = Math.min(best, at);
+      }
     }
   }
 
@@ -281,17 +271,24 @@ const matchRank = (entry, parts) => {
 };
 
 /**
- * Kết quả tìm xếp theo vị trí từ khoá: tìm "530" thì "530-…" lên trước, rồi "…530…", rồi "…-530".
- * Trong mỗi nhóm giữ nguyên thứ tự đang có (sort của JS ổn định).
+ * Thứ tự mặc định khi tìm: từ khoá càng gần đầu tên càng lên trước (tìm "530": "530-…" rồi "BM 530…" rồi
+ * "BM0001-Siro-530"); cùng vị trí thì file sửa gần đây nhất lên trước. File chỉ khớp nhờ tên thư mục xếp cuối.
+ * Chưa đọc được ngày sửa thì coi là cũ nhất; còn lại giữ nguyên thứ tự đang có (sort của JS ổn định).
  */
 export const rankByMatch = (entries, query, exact = false) => {
   const parts = parseQuery(query, exact);
   if (parts.length === 0) {
     return entries;
   }
-  const ranks = new Map(entries.map(entry => [entry, matchRank(entry, parts)]));
+  const indexes = new Map(entries.map(entry => [entry, matchIndex(entry, parts)]));
+  const byIndex = (a, b) => {
+    const left = indexes.get(a);
+    const right = indexes.get(b);
 
-  return [...entries].sort((a, b) => ranks.get(a) - ranks.get(b));
+    return left === right ? 0 : left - right;
+  };
+
+  return [...entries].sort((a, b) => byIndex(a, b) || (b.modified ?? 0) - (a.modified ?? 0));
 };
 
 /**

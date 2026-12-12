@@ -639,6 +639,24 @@ button.big .i {
   white-space: nowrap;
 }
 
+/*
+ * Tên file dài: xuống dòng cho đọc đủ thay vì cắt "…" (các file chỉ khác nhau ở cuối tên như số lô, ngày).
+ * `anywhere` để tên nối bằng "_" (không có chỗ ngắt tự nhiên) vẫn xuống dòng được thay vì tràn ô.
+ * Chiều cao ô (--row) vẫn là tối thiểu, nên tên ngắn giữ nguyên một dòng như cũ.
+ */
+.grid td.col-name {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Kẻ mờ giữa các dòng (không kẻ trên dòng đầu): tên dài xuống nhiều dòng vẫn thấy rõ đâu là một file. */
+.grid tbody tr + tr td {
+  border-top: 1px solid var(--line);
+}
+
 .grid tbody tr:hover {
   background: var(--hover);
 }
@@ -916,8 +934,11 @@ mark.hit {
     display: none;
   }
 
-  .col-kind {
-    width: 44px;
+  /* Vừa đủ "JPEG"/"TIFF" (4 chữ): bớt lề ô thay vì để chữ bị cắt thành "JP…". */
+  .grid .col-kind {
+    width: 48px;
+    padding-right: 6px;
+    padding-left: 6px;
   }
 
   .col-idx {

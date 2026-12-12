@@ -74,7 +74,7 @@ test('tìm chỉ theo tên file (nameOnly): không khớp vào tên thư mục',
   assert.equal(search([entry], 'bien 0301', { nameOnly: true }).length, 1);
 });
 
-test('rankByMatch: từ khoá ở đầu tên lên trước, rồi ở giữa, rồi ở cuối, rồi chỉ khớp tên thư mục', () => {
+test('rankByMatch: từ khoá càng gần đầu tên càng lên trước, file chỉ khớp tên thư mục xếp cuối', () => {
   const entries = sortEntries(
     [
       makeEntry('BM0001-Siro-530.pdf', null),
@@ -193,4 +193,33 @@ test('makeEntry: file cùng thư mục dùng chung phần tính từ thư mục,
   assert.equal(a.searchText, 'kho lo 2 a 1');
   assert.equal(a.exactText, 'kho lô 2 a 1');
   assert.equal(makeEntry('X.pdf').searchText, 'x');
+});
+
+test('rankByMatch: xếp theo vị trí từ khoá (từng ký tự), cùng vị trí thì file mới sửa lên trước', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const make = (name, age, dir = '') => Object.assign(makeEntry(`${name}.pdf`, null, 'K', dir), { modified: 1e12 - age * day });
+  const entries = sortEntries(
+    [
+      make('BM 530 cũ', 30),
+      make('BM 530 mới', 1),
+      make('KT01 530', 0),
+      make('530 cũ', 10),
+      make('530 mới', 2),
+      make('Phieu cũ', 50, 'Lo 530'),
+      make('Phieu mới', 3, 'Lo 530'),
+      Object.assign(makeEntry('BM 530 chưa có ngày.pdf', null), { modified: null }),
+    ],
+    'name',
+    false,
+  );
+  assert.deepEqual(names(rankByMatch(search(entries, '530'), '530')), [
+    '530 mới.pdf',
+    '530 cũ.pdf',
+    'BM 530 mới.pdf',
+    'BM 530 cũ.pdf',
+    'BM 530 chưa có ngày.pdf',
+    'KT01 530.pdf',
+    'Phieu mới.pdf',
+    'Phieu cũ.pdf',
+  ]);
 });

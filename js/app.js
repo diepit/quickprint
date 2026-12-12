@@ -85,6 +85,12 @@ const state = {
   treeAuto: new Set(),
   treeToggled: new Map(),
   searching: false,
+  /**
+   * Đang tìm và chưa bấm tiêu đề cột nào: kết quả xếp theo vị trí từ khoá rồi ngày sửa (rankByMatch).
+   * `sortBeforeSearch`: cách xếp lúc bắt đầu tìm, để xoá ô tìm thì quay lại đúng như cũ.
+   */
+  relevance: true,
+  sortBeforeSearch: null,
   lastQuery: '',
   dirClickAt: 0,
   /** Lời nhắc cho khung danh sách khi còn trống mà đã có thư mục: đang quét, quét lỗi, chờ cấp quyền. */
@@ -364,8 +370,8 @@ const startScan = async (handle, quiet = false) => {
       if (token !== state.scanToken) {
         return;
       }
-      // Đang lọc theo ngày thì danh sách phải dựng lại (trước đó chưa biết file nào đủ mới).
-      if (state.dateFilter) {
+      // Đang lọc theo ngày, hoặc đang tìm (cùng vị trí từ khoá thì xếp theo ngày sửa): dựng lại danh sách.
+      if (state.dateFilter || (state.searching && state.relevance)) {
         refreshResults();
       } else {
         fillDates();
@@ -502,9 +508,24 @@ const fillDates = () => {
 };
 
 /** Sắp mặc định (Tên file A→Z): khi đang tìm thì xếp theo vị trí từ khoá trong tên thay vì theo tên. */
-const isDefaultSort = () => state.sort.column === 'name' && !state.sort.desc;
+const rankHits = (hits, query) => (query && state.relevance ? rankByMatch(hits, query, state.exact) : hits);
 
-const rankHits = (hits, query) => (query && isDefaultSort() ? rankByMatch(hits, query, state.exact) : hits);
+/** Bắt đầu tìm: nhớ cách xếp hiện tại, xếp theo vị trí từ khoá. Hết tìm: quay về cách xếp đã nhớ. */
+const switchSearchSort = searching => {
+  if (searching) {
+    state.sortBeforeSearch = { ...state.sort };
+    state.relevance = true;
+
+    return;
+  }
+  const saved = state.sortBeforeSearch;
+  state.sortBeforeSearch = null;
+  state.relevance = true;
+  if (saved && (saved.column !== state.sort.column || saved.desc !== state.sort.desc)) {
+    state.sort = saved;
+    state.entries = sortEntries(state.entries, saved.column, saved.desc);
+  }
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -530,7 +551,9 @@ const updateResultHeadings = () => {
     const column = button.dataset.sort;
     const title = COLUMN_TITLES[column];
     const arrow = state.sort.desc ? ' ▼' : ' ▲';
-    button.textContent = column === state.sort.column ? title + arrow : title;
+    // Đang xếp theo vị trí từ khoá: không cột nào mang mũi tên.
+    const sorted = column === state.sort.column && !(state.searching && state.relevance);
+    button.textContent = sorted ? title + arrow : title;
   }
 };
 
@@ -573,9 +596,9 @@ const hasHighlight = (text, field) => {
 
 const fileRow = (row, index, view) => {
   const { entry } = row;
-  const name = textCell(entry.name);
+  const name = textCell(entry.name, 'col-name');
   if (view === 'tree') {
-    name.className = 'tree-file';
+    name.classList.add('tree-file');
     name.style.setProperty('--depth', String(row.depth));
   }
   // Kiểu Thư mục: cột Thư mục ghi đường dẫn tính từ thư mục đang xem.
@@ -774,7 +797,11 @@ const refreshResults = () => {
     state.treeToggled.clear();
     state.lastQuery = query;
   }
+  if (state.searching !== (query !== '')) {
+    switchSearchSort(query !== '');
+  }
   state.searching = query !== '';
+  updateResultHeadings();
   const view = viewMode();
   const allRows = buildRows(view, query);
   state.shown = allRows.slice(0, MAX_ROWS);
@@ -844,7 +871,10 @@ const sortResults = async column => {
   if (column === 'modified') {
     await waitForDates(state.entries);
   }
-  state.sort = { column, desc: state.sort.column === column ? !state.sort.desc : firstSortDesc(column) };
+  // Đang xếp theo vị trí từ khoá thì bấm cột nào cũng bắt đầu từ chiều mặc định của cột đó.
+  const flip = state.sort.column === column && !(state.searching && state.relevance);
+  state.sort = { column, desc: flip ? !state.sort.desc : firstSortDesc(column) };
+  state.relevance = false;
   state.entries = sortEntries(state.entries, state.sort.column, state.sort.desc);
   updateResultHeadings();
   refreshResults();
@@ -893,7 +923,7 @@ const queueRow = (item, index) => {
   const row = makeRow(`q-${index}`, [
     checkCell,
     textCell(String(index + 1), 'col-idx'),
-    textCell(item.entry.name),
+    textCell(item.entry.name, 'col-name'),
     textCell(item.entry.dir, 'col-dir'),
     dateCell(item.entry),
     textCell(item.entry.kind, 'col-kind'),
