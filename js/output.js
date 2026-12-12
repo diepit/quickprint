@@ -5,6 +5,7 @@ const PDF = 'application/pdf';
 const REVOKE_AFTER_MS = 10 * 60 * 1000;
 
 let printFrame = null;
+let printUrl = '';
 
 const objectUrl = blob => {
   const url = URL.createObjectURL(blob);
@@ -19,7 +20,12 @@ const objectUrl = blob => {
  */
 export const printPdf = bytes =>
   new Promise((resolve, reject) => {
+    // Đợt in trước đã qua hộp thoại in (đã gửi cho máy in): bỏ ngay, khỏi giữ hàng trăm MB trong bộ nhớ
+    // suốt 10 phút khi in nhiều phần liên tiếp trên máy yếu.
     printFrame?.remove();
+    if (printUrl) {
+      URL.revokeObjectURL(printUrl);
+    }
     const frame = document.createElement('iframe');
     frame.title = 'Bản in';
     // Khung ẩn khỏi mắt nhưng vẫn phải có kích thước: khung display:none thì trình duyệt không in được.
@@ -36,7 +42,8 @@ export const printPdf = bytes =>
         }
       }, 400);
     });
-    frame.src = objectUrl(new Blob([bytes], { type: PDF }));
+    printUrl = URL.createObjectURL(new Blob([bytes], { type: PDF }));
+    frame.src = printUrl;
     document.body.append(frame);
     printFrame = frame;
   });

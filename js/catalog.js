@@ -18,8 +18,11 @@ export const fold = text =>
     .trim();
 
 /** Sắp 'SP2' trước 'SP10': mỗi đoạn số so theo giá trị, đoạn chữ so theo ký tự. Số đứng trước chữ. */
-export const naturalKey = text =>
-  fold(text)
+export const naturalKey = text => keyOfFolded(fold(text));
+
+/** Như naturalKey nhưng cho chuỗi đã qua fold() (khỏi chuẩn hoá lại). */
+const keyOfFolded = folded =>
+  folded
     .split(/(\d+)/)
     .filter(Boolean)
     .map(part => (/^\d+$/.test(part) ? [0, Number(part)] : [1, part]));
@@ -59,9 +62,33 @@ export const isSupported = name => SUPPORTED_EXTENSIONS.has(extensionOf(name));
  * `folder` là tên thư mục đã chọn: hàng đợi vẫn giữ sau khi đổi thư mục, nên nhận diện file bằng cả thư mục lẫn tên.
  * `dir` là đường dẫn thư mục con bên trong thư mục đã chọn ('' khi file nằm ngay trong đó), vd 'Thuoc/Siro'.
  */
+// Phần tính từ đường dẫn thư mục giống nhau cho mọi file trong cùng thư mục: tính một lần cho mỗi thư mục.
+// Thư mục 50.000 file thường chỉ có vài nghìn thư mục con, nên quét nhanh hơn hẳn và tốn ít bộ nhớ hơn.
+const dirInfoCache = new Map();
+const DIR_CACHE_LIMIT = 50_000;
+
+const dirInfo = dir => {
+  let info = dirInfoCache.get(dir);
+  if (!info) {
+    if (dirInfoCache.size >= DIR_CACHE_LIMIT) {
+      dirInfoCache.clear();
+    }
+    info = { text: fold(dir), exact: exactFold(dir), key: naturalKey(dir) };
+    dirInfoCache.set(dir, info);
+  }
+
+  return info;
+};
+
+/** Ghép phần thư mục và phần tên đã chuẩn hoá, như chuẩn hoá cả chuỗi `${dir} ${stem}`. */
+const joinFolded = (dirPart, namePart) => [dirPart, namePart].filter(Boolean).join(' ');
+
 export const makeEntry = (fileName, handle, folder = '', dir = '') => {
   const ext = extensionOf(fileName);
   const stem = ext ? fileName.slice(0, -ext.length) : fileName;
+  const nameText = fold(stem);
+  const exactName = exactFold(stem);
+  const parent = dirInfo(dir);
 
   return {
     key: dir ? `${folder}/${dir}/${fileName}` : `${folder}/${fileName}`,
@@ -72,17 +99,18 @@ export const makeEntry = (fileName, handle, folder = '', dir = '') => {
     dir,
     handle,
     // Tìm cả theo tên thư mục con: gõ tên thư mục là ra mọi file trong đó.
-    searchText: dir ? fold(`${dir} ${stem}`) : fold(stem),
+    searchText: joinFolded(parent.text, nameText),
     // Chỉ tên file: kiểu Thư mục đã hiện thư mục khớp thành dòng riêng, file chỉ cần khớp theo tên của nó.
-    nameText: fold(stem),
+    nameText,
     // Bản giữ dấu cho chế độ Tìm chính xác.
-    exactText: exactFold(dir ? `${dir} ${stem}` : stem),
-    exactName: exactFold(stem),
+    exactText: joinFolded(parent.exact, exactName),
+    exactName,
     // Chỉ đường dẫn thư mục: cho lựa chọn "Tìm trong: chỉ thư mục".
-    dirText: fold(dir),
-    exactDir: exactFold(dir),
-    sortKey: naturalKey(stem),
-    dirKey: naturalKey(dir),
+    dirText: parent.text,
+    exactDir: parent.exact,
+    sortKey: keyOfFolded(nameText),
+    // Dùng chung giữa các file cùng thư mục: không được sửa tại chỗ.
+    dirKey: parent.key,
   };
 };
 
@@ -151,8 +179,9 @@ const foldWithMap = (text, foldOne) => {
   return { folded, starts, ends };
 };
 
+/** Giữ dấu (NFC), chỉ đổi chữ thường và gộp dấu phân cách thành một khoảng trắng; cùng kết quả với exactChar. */
 function exactFold(text) {
-  return foldWithMap(text.normalize('NFC'), exactChar).folded.trim();
+  return text.normalize('NFC').toLowerCase().replace(SEPARATORS, ' ').trim();
 }
 
 /** Hai ký tự liền nhau có tách từ không: hết chuỗi, khoảng trắng, hoặc chuyển giữa chữ và số ("L|530"). */
@@ -200,6 +229,21 @@ export const search = (entries, query, { nameOnly = false, exact = false, scope 
   const [field, exactField] = SCOPE_FIELDS[scope] ?? SCOPE_FIELDS.all;
 
   return entries.filter(entry => parts.some(part => partMatches(part, entry[field], entry[exactField])));
+};
+
+/**
+ * Hàm kiểm tra tên file (không tính thư mục) có chứa ít nhất một từ / cụm của ô tìm không: đúng khi tên có chữ được
+ * tô sáng. Phân tích ô tìm một lần, dùng được cho hàng chục nghìn file mỗi lần gõ.
+ */
+export const nameHasMatch = (query, exact = false) => {
+  const parts = parseQuery(query, exact);
+
+  return entry =>
+    parts.some(part =>
+      part.exact
+        ? phrasePositions(entry.exactName, part.phrase).length > 0
+        : part.words.some(word => entry.nameText.includes(word)),
+    );
 };
 
 /** Một tên bất kỳ (tên thư mục) có khớp ô tìm không. */

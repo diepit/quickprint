@@ -3,6 +3,10 @@ import { comparerFor, firstSortDesc } from './catalog.js';
 
 export const MAX_COPIES = 99;
 
+// Hàng đợi vẽ mọi dòng ra bảng: đo với 9.480 dòng, vẽ lại mất 2–5 giây (máy yếu còn lâu hơn), app đứng hình.
+// 1.000 file đã là 10 phần in; nhiều hơn thì lọc bớt rồi in nhiều đợt.
+export const MAX_QUEUE = 1000;
+
 const clampCopies = copies => Math.max(1, Math.min(MAX_COPIES, copies));
 
 export class PrintQueue {

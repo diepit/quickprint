@@ -7,6 +7,7 @@ import {
   isSupported,
   makeEntry,
   matchRanges,
+  nameHasMatch,
   rankByMatch,
   search,
   sortEntries,
@@ -167,4 +168,29 @@ test('phạm vi tìm: tên + thư mục, chỉ tên file, chỉ thư mục', () 
   assert.deepEqual(find('kho siro'), ['Kho/Siro']);
   assert.deepEqual(find('kho siro', { scope: 'name' }), []);
   assert.deepEqual(find('siro', { nameOnly: true }), find('siro', { scope: 'name' }));
+});
+
+test('nameHasMatch: đúng khi tên file (không tính thư mục) có chữ sẽ được tô', () => {
+  const inName = makeEntry('Thuốc bổ.pdf', null, 'K', 'Kho');
+  const inDir = makeEntry('Siro.pdf', null, 'K', 'Thuốc');
+  const check = nameHasMatch('thuoc');
+  assert.equal(check(inName), true);
+  assert.equal(check(inDir), false);
+  // Ô tìm nhiều từ: chỉ cần một từ có trong tên (từ còn lại có thể nằm ở tên thư mục).
+  assert.equal(nameHasMatch('siro thuoc')(inDir), true);
+  // Tìm chính xác: phải đúng dấu, nguyên từ.
+  assert.equal(nameHasMatch('Thuốc', true)(inName), true);
+  assert.equal(nameHasMatch('Thuoc', true)(inName), false);
+  for (const entry of [inName, inDir]) {
+    assert.equal(nameHasMatch('thuoc')(entry), matchRanges(entry.name, 'thuoc').length > 0);
+  }
+});
+
+test('makeEntry: file cùng thư mục dùng chung phần tính từ thư mục, kết quả như tính riêng', () => {
+  const a = makeEntry('A 1.pdf', null, 'K', 'Kho/Lô 2');
+  const b = makeEntry('B 2.pdf', null, 'K', 'Kho/Lô 2');
+  assert.equal(a.dirKey, b.dirKey);
+  assert.equal(a.searchText, 'kho lo 2 a 1');
+  assert.equal(a.exactText, 'kho lô 2 a 1');
+  assert.equal(makeEntry('X.pdf').searchText, 'x');
 });

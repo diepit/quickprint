@@ -4,6 +4,7 @@ import {
   displayText,
   firstSortDesc,
   matchRanges,
+  nameHasMatch,
   rankByMatch,
   search,
   sortEntries,
@@ -24,7 +25,7 @@ import { openPendingTab, pdfBlob, printPdf, showInTab } from './output.js';
 import { rasterizePdf } from './pdf-raster.js';
 import { Preview } from './preview.js';
 import { JobError, PRINT_CHUNK, buildJob, splitIntoChunks } from './print-job.js';
-import { MAX_COPIES, PrintQueue } from './queue.js';
+import { MAX_COPIES, MAX_QUEUE, PrintQueue } from './queue.js';
 import { RowSelection } from './selection.js';
 import { autoOpenDirs, breadcrumbs, browseRows, filesInDir, isInside, parentOf, treeRows } from './tree.js';
 
@@ -538,7 +539,16 @@ const showDirColumn = (tableId, entries) => {
   $(tableId).classList.toggle('has-dirs', entries.some(entry => entry.dir));
 };
 
-const hasSubfolders = () => state.entries.some(entry => entry.dir);
+// Gọi cho từng dòng khi vẽ: nhớ kết quả theo danh sách file thay vì duyệt lại hàng chục nghìn file mỗi lần.
+let subfolderCache = { entries: null, value: false };
+
+const hasSubfolders = () => {
+  if (subfolderCache.entries !== state.entries) {
+    subfolderCache = { entries: state.entries, value: state.entries.some(entry => entry.dir) };
+  }
+
+  return subfolderCache.value;
+};
 
 /** Kiểu xem đang dùng thật: thư mục không có thư mục con thì chỉ có kiểu danh sách. */
 const viewMode = () => (hasSubfolders() ? state.view : 'flat');
@@ -550,7 +560,11 @@ const viewMode = () => (hasSubfolders() ? state.view : 'flat');
 const isDirOpen = path =>
   state.searching ? (state.treeToggled.get(path) ?? state.treeAuto.has(path)) : state.treeOpen.has(path);
 
-/** Tên có chữ nào được tô không (cùng quy tắc với tô sáng, theo phạm vi tìm đang chọn). */
+/** Kiểm tra tên file có chữ được tô không, cho ô tìm hiện tại; tạo một lần mỗi lần vẽ lại (xem nameHasMatch). */
+const nameHighlighter = query =>
+  searchScope() === 'dir' || !query ? () => false : nameHasMatch(query, state.exact);
+
+/** Tên thư mục có chữ nào được tô không (cùng quy tắc với tô sáng, theo phạm vi tìm đang chọn). */
 const hasHighlight = (text, field) => {
   const scope = searchScope();
 
@@ -702,14 +716,13 @@ const buildRows = (view, query) => {
   }
   state.hits = rankHits(search(filteredEntries(), query, { exact: state.exact, scope: searchScope() }), query);
   if (view === 'tree') {
-    state.treeAuto = query
-      ? autoOpenDirs(state.hits, entry => hasHighlight(entry.name, 'name'), name => hasHighlight(name, 'dir'))
-      : new Set();
+    const nameHit = nameHighlighter(query);
+    state.treeAuto = query ? autoOpenDirs(state.hits, nameHit, name => hasHighlight(name, 'dir')) : new Set();
 
     // Thư mục tự mở khi tìm chỉ hiện file có tên khớp (được tô); file khớp nhờ tên thư mục gom vào dòng
     // "+ N file khác". Thư mục người dùng tự bấm mở thì hiện đủ.
     const fileFilter = query
-      ? (entry, path) => state.treeToggled.get(path) === true || hasHighlight(entry.name, 'name')
+      ? (entry, path) => state.treeToggled.get(path) === true || nameHit(entry)
       : null;
 
     return treeRows(state.hits, isDirOpen, fileFilter);
@@ -935,6 +948,22 @@ const renderQueue = (select = []) => {
   updateQueueHeadings();
 };
 
+/** Thêm `count` file mới có làm hàng đợi vượt MAX_QUEUE không; vượt thì báo và trả về false. */
+const roomFor = async count => {
+  const total = queue.items.length + count;
+  if (count === 0 || total <= MAX_QUEUE) {
+    return true;
+  }
+  const room = Math.max(MAX_QUEUE - queue.items.length, 0);
+  await info(
+    `Hàng đợi chứa tối đa ${MAX_QUEUE} file, để app không bị đơ. Đang có ${queue.items.length} file, ` +
+      `muốn thêm ${count} file mới (chỉ còn chỗ cho ${room}).\n\n` +
+      'Gõ thêm chữ vào ô tìm hoặc chọn thư mục nhỏ hơn để lọc bớt, hoặc in xong rồi xoá các file đã in khỏi hàng đợi.',
+  );
+
+  return false;
+};
+
 const addOne = async entry => {
   const { fresh, duplicates } = queue.classify([entry]);
   if (duplicates.length > 0) {
@@ -948,6 +977,9 @@ const addOne = async entry => {
       setStatus(`"${entry.fileName}": ${item.copies} bản.`);
     }
 
+    return;
+  }
+  if (!(await roomFor(fresh.length))) {
     return;
   }
   const start = queue.append(fresh);
@@ -973,6 +1005,9 @@ const duplicateMessage = (duplicates, freshCount) => {
 /** Thêm hàng loạt. File đã có trong hàng đợi thì hỏi một lần cho cả nhóm. */
 const addMany = async entries => {
   const { fresh, duplicates } = queue.classify(entries);
+  if (!(await roomFor(fresh.length))) {
+    return;
+  }
   let bump = false;
   if (duplicates.length > 0) {
     const answer = await ask(duplicateMessage(duplicates, fresh.length), [
@@ -1033,7 +1068,9 @@ const rowFiles = row => {
     return filesInDir(folderSource(), row.path);
   }
   if (row.type === 'more') {
-    return state.hits.filter(entry => entry.dir === row.path && !hasHighlight(entry.name, 'name'));
+    const nameHit = nameHighlighter(state.lastQuery);
+
+    return state.hits.filter(entry => entry.dir === row.path && !nameHit(entry));
   }
 
   return [row.entry];
@@ -1053,6 +1090,9 @@ const addSelected = async () => {
     ...new Set(rows.flatMap(row => rowFiles(row))),
   ];
   if (dirs.length > 0) {
+    if (!(await roomFor(queue.classify(entries).fresh.length))) {
+      return;
+    }
     const where = dirs.length === 1 ? `thư mục "${dirs[0].path}"` : `${dirs.length} thư mục đã chọn`;
     if (!(await confirmYes(`Thêm ${entries.length} file trong ${where} vào hàng đợi?`))) {
       return;
@@ -1108,7 +1148,8 @@ const activateResults = async () => {
 
 const addAll = async () => {
   const { hits } = state;
-  if (hits.length === 0) {
+  // Quá giới hạn hàng đợi thì báo ngay, khỏi hỏi "Thêm cả N file?" rồi mới từ chối.
+  if (hits.length === 0 || !(await roomFor(queue.classify(hits).fresh.length))) {
     return;
   }
   // Danh sách chỉ vẽ MAX_ROWS dòng đầu, nhưng nút này thêm mọi file khớp: nói rõ để người dùng không bất ngờ.
