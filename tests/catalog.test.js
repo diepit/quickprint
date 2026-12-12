@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { fold, isSupported, makeEntry, search, sortEntries } from '../js/catalog.js';
+import {
+  firstSortDesc,
+  fold,
+  isSupported,
+  makeEntry,
+  matchRanges,
+  rankByMatch,
+  search,
+  sortEntries,
+  textMatches,
+} from '../js/catalog.js';
 
 const names = entries => entries.map(entry => entry.fileName);
 
@@ -61,4 +71,100 @@ test('tìm chỉ theo tên file (nameOnly): không khớp vào tên thư mục',
   assert.equal(search([entry], 'thang 03').length, 1);
   assert.equal(search([entry], 'thang 03', { nameOnly: true }).length, 0);
   assert.equal(search([entry], 'bien 0301', { nameOnly: true }).length, 1);
+});
+
+test('rankByMatch: từ khoá ở đầu tên lên trước, rồi ở giữa, rồi ở cuối, rồi chỉ khớp tên thư mục', () => {
+  const entries = sortEntries(
+    [
+      makeEntry('BM0001-Siro-530.pdf', null),
+      makeEntry('BM0002 530 Siro.pdf', null),
+      makeEntry('530-Siro ho.pdf', null),
+      makeEntry('Phieu.pdf', null, 'Kho', 'Lo 530'),
+      makeEntry('5301 Vitamin.pdf', null),
+      makeEntry('BM0003_Siro_530.pdf', null),
+    ],
+    'name',
+    false,
+  );
+  const hits = rankByMatch(search(entries, '530'), '530');
+  assert.deepEqual(names(hits), [
+    '530-Siro ho.pdf',
+    '5301 Vitamin.pdf',
+    'BM0002 530 Siro.pdf',
+    'BM0001-Siro-530.pdf',
+    'BM0003_Siro_530.pdf',
+    'Phieu.pdf',
+  ]);
+  // Nhiều từ: lấy vị trí tốt nhất; không gõ gì thì giữ nguyên thứ tự.
+  assert.equal(names(rankByMatch(search(entries, 'siro 530'), 'siro 530'))[0], '530-Siro ho.pdf');
+  assert.equal(rankByMatch(entries, '  '), entries);
+});
+
+test('sắp theo ngày sửa: chưa có ngày coi là cũ nhất, cùng ngày theo tên; cột ngày bấm lần đầu là mới nhất trước', () => {
+  const a = { ...makeEntry('b.pdf', null), modified: 2000 };
+  const b = { ...makeEntry('a.pdf', null), modified: 2000 };
+  const c = { ...makeEntry('c.pdf', null), modified: 3000 };
+  const d = makeEntry('d.pdf', null);
+  assert.deepEqual(names(sortEntries([c, a, d, b], 'modified', false)), ['d.pdf', 'a.pdf', 'b.pdf', 'c.pdf']);
+  assert.deepEqual(names(sortEntries([c, a, d, b], 'modified', true)), ['c.pdf', 'b.pdf', 'a.pdf', 'd.pdf']);
+  assert.equal(firstSortDesc('modified'), true);
+  assert.equal(firstSortDesc('name'), false);
+});
+
+test('matchRanges: vị trí khớp trên tên gốc có dấu, gộp đoạn chồng nhau', () => {
+  assert.deepEqual(matchRanges('Thuốc bổ gan 500mg', 'thuoc 500'), [[0, 5], [13, 16]]);
+  assert.deepEqual(matchRanges('Đơn_thuốc', 'don thuoc'), [[0, 3], [4, 9]]);
+  assert.deepEqual(matchRanges('aaaa', 'aa'), [[0, 4]]);
+  assert.deepEqual(matchRanges('Phiếu', 'xyz'), []);
+  assert.deepEqual(matchRanges('Phiếu', '  '), []);
+});
+
+test('tìm chính xác: nguyên từ (chữ/số liền nhau vẫn tách), đúng cụm, đúng dấu; hoa thường và - _ vẫn bỏ qua', () => {
+  const entries = ['530-Siro ho', '5301 Vitamin', 'KT2530 x', 'L530 y', 'Siro_ho-tre', 'Ho siro', 'Thuoc bo', 'THUỐC bổ'].map(
+    name => makeEntry(`${name}.pdf`, null),
+  );
+  const find = (query, options) => search(entries, query, { exact: true, ...options }).map(entry => entry.name);
+  assert.deepEqual(find('530'), ['530-Siro ho', 'L530 y']);
+  assert.deepEqual(find('siro ho'), ['530-Siro ho', 'Siro_ho-tre']);
+  assert.deepEqual(find('thuốc'), ['THUỐC bổ']);
+  assert.deepEqual(find('thuoc'), ['Thuoc bo']);
+  // Không bật thì như cũ: "530" ra cả 5301, 2530.
+  assert.equal(search(entries, '530').length, 4);
+});
+
+test('dấu phẩy là "hoặc", ở cả chế độ thường lẫn chính xác', () => {
+  const entries = ['A 530', 'B 612', 'C 999'].map(name => makeEntry(`${name}.pdf`, null));
+  assert.deepEqual(names(search(entries, '530, 612')), ['A 530.pdf', 'B 612.pdf']);
+  assert.deepEqual(names(search(entries, '530,612', { exact: true })), ['A 530.pdf', 'B 612.pdf']);
+  assert.deepEqual(names(search(entries, ' , ')), names(entries));
+});
+
+test('textMatches (tên thư mục) và matchRanges theo chế độ chính xác', () => {
+  assert.equal(textMatches('Lô 530', '530', true), true);
+  assert.equal(textMatches('Lô 5301', '530', true), false);
+  assert.equal(textMatches('Lô 5301', '530'), true);
+  assert.deepEqual(matchRanges('L2530 5301 530 L530', '530', true), [[11, 14], [16, 19]]);
+  assert.deepEqual(matchRanges('Đơn__thuốc', 'đơn thuốc', true), [[0, 10]]);
+});
+
+test('rankByMatch chế độ chính xác: vị trí của cụm đứng riêng', () => {
+  const entries = ['KT2530 x 530', '530 đầu', 'giữa 530 x'].map(name => makeEntry(`${name}.pdf`, null));
+  const hits = rankByMatch(search(entries, '530', { exact: true }), '530', true);
+  assert.deepEqual(names(hits), ['530 đầu.pdf', 'giữa 530 x.pdf', 'KT2530 x 530.pdf']);
+});
+
+test('phạm vi tìm: tên + thư mục, chỉ tên file, chỉ thư mục', () => {
+  const entries = [
+    makeEntry('Siro 530.pdf', null, 'K', 'Thuốc/Lô 530'),
+    makeEntry('Phieu.pdf', null, 'K', 'Thuốc/Lô 530'),
+    makeEntry('Siro.pdf', null, 'K', 'Kho'),
+  ];
+  const find = (query, options) => search(entries, query, options).map(entry => `${entry.dir}/${entry.name}`);
+  assert.deepEqual(find('530', { scope: 'name' }), ['Thuốc/Lô 530/Siro 530']);
+  assert.deepEqual(find('530', { scope: 'dir' }), ['Thuốc/Lô 530/Siro 530', 'Thuốc/Lô 530/Phieu']);
+  assert.deepEqual(find('lô 530', { scope: 'dir', exact: true }), ['Thuốc/Lô 530/Siro 530', 'Thuốc/Lô 530/Phieu']);
+  // Mặc định: từ có thể nằm ở thư mục hoặc tên ("kho" + "siro").
+  assert.deepEqual(find('kho siro'), ['Kho/Siro']);
+  assert.deepEqual(find('kho siro', { scope: 'name' }), []);
+  assert.deepEqual(find('siro', { nameOnly: true }), find('siro', { scope: 'name' }));
 });

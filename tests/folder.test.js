@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { scanFolder } from '../js/folder.js';
+import { loadModified, scanFolder } from '../js/folder.js';
 
 /** Giả lập FileSystemDirectoryHandle: object lồng nhau, chuỗi là file, `null` là thư mục không đọc được. */
 const fakeDir = (name, tree) => ({
@@ -48,4 +48,19 @@ test('nhiều thư mục hơn số luồng đọc song song: không sót, không
   assert.equal(new Set(entries.map(entry => entry.key)).size, 90);
   assert.deepEqual(skippedDirs, []);
   assert.ok(entries.some(entry => entry.dir === 'Kho 29/Con/Chau'));
+});
+
+test('loadModified: đọc ngày sửa các file chưa có, file lỗi để null, file đã có thì không đọc lại', async () => {
+  let reads = 0;
+  const entry = (name, handle) => ({ fileName: name, handle });
+  const ok = entry('a.pdf', { getFile: async () => { reads += 1; return { lastModified: 1234 }; } });
+  const bad = entry('b.pdf', { getFile: async () => { throw new Error('mất file'); } });
+  const known = { ...entry('c.pdf', { getFile: async () => { reads += 1; return { lastModified: 9 }; } }), modified: 5 };
+  const many = Array.from({ length: 30 }, (_, i) => entry(`${i}.pdf`, { getFile: async () => { reads += 1; return { lastModified: i }; } }));
+  await loadModified([ok, bad, known, ...many]);
+  assert.equal(ok.modified, 1234);
+  assert.equal(bad.modified, null);
+  assert.equal(known.modified, 5);
+  assert.deepEqual(many.map(e => e.modified), many.map((_, i) => i));
+  assert.equal(reads, 31);
 });

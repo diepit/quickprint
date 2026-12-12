@@ -231,13 +231,28 @@
         <ul>
           <li>Gõ vài chữ trong tên file vào ô tìm. Không cần dấu, không phân biệt hoa thường: "thuoc" ra "Thuốc".</li>
           <li>Gõ nhiều từ thì file phải có đủ các từ, thứ tự nào cũng được: "sp0635 l24".</li>
+          <li>Cách nhau bằng <b>dấu phẩy</b> là tìm <b>một trong các từ</b>: "530, 612" ra file có 530 hoặc có 612.</li>
+          <li>Ô <b>Tìm trong</b> (chỉ hiện khi thư mục có thư mục con, app nhớ lựa chọn): <b>Tên + thư mục</b> (mặc định),
+            <b>Chỉ tên file</b>, hoặc <b>Chỉ thư mục</b> (ra mọi file nằm trong thư mục có tên khớp). Ở kiểu xem Thư mục,
+            "Chỉ thư mục" chỉ hiện các dòng thư mục khớp: chọn dòng đó rồi bấm Thêm để thêm cả thư mục.</li>
+          <li>Nút <b>Chính xác</b> (biểu tượng <b>Aa</b>) cạnh ô tìm (bấm để bật/tắt, app nhớ lựa chọn): chỉ ra tên có <b>đúng cụm</b> đã gõ,
+            <b>đúng dấu</b>, đứng thành <b>từ riêng</b>. Vd "530" ra "530-Siro", "L530" nhưng không ra "5301", "2530";
+            "siro ho" không ra "Ho siro"; "thuốc" không ra "thuoc". Hoa thường và dấu - _ vẫn được bỏ qua.</li>
+          <li>Lọc nhanh: ô <b>Mọi loại</b> (chỉ PDF / chỉ ảnh), và ô <b>Mọi ngày</b> để chỉ hiện file sửa hôm nay,
+            trong 7 hoặc 30 ngày qua. Bộ lọc áp dụng cho cả ô tìm, ba kiểu xem và nút Thêm tất cả. Nút và ô đang bật được tô
+            màu; không thấy file nào thì xem lại các ô này.</li>
           <li><kbd>Enter</kbd> để nhảy xuống kết quả, <kbd>↑</kbd> <kbd>↓</kbd> chọn file, <kbd>Enter</kbd> lần nữa
             (hoặc bấm đúp, hoặc nút <b>Thêm</b>) để thêm vào hàng đợi. Con trỏ quay lại ô tìm để gõ tiếp;
             bấm <kbd>↓</kbd> là đi tiếp từ dòng vừa chọn.</li>
           <li>Chọn nhiều file: giữ <kbd>Ctrl</kbd> bấm từng dòng, hoặc giữ <kbd>Shift</kbd> chọn một đoạn.</li>
           <li>Nút <b>Thêm tất cả N file vào hàng đợi in</b> thêm mọi file khớp ô tìm (ô tìm trống là cả thư mục).</li>
           <li>Danh sách chỉ hiện 200 dòng đầu để máy không bị chậm. Gõ thêm chữ để lọc ra file cần tìm.</li>
-          <li>Bấm tiêu đề cột <b>Tên file</b>, <b>Thư mục</b> hoặc <b>Loại</b> để sắp xếp, bấm lại để đảo chiều.</li>
+          <li>Chữ khớp với ô tìm được <mark>tô vàng</mark> trong tên file và tên thư mục, kể cả khi gõ không dấu.</li>
+          <li>Khi tìm, file có chữ gõ vào <b>ở đầu tên</b> lên trước, rồi tới file có chữ đó <b>ở giữa</b>, sau cùng là
+            <b>ở cuối</b>. Vd tìm "530": "530-Siro" → "BM 530 Siro" → "BM-Siro-530".</li>
+          <li>Bấm tiêu đề cột <b>Tên file</b>, <b>Thư mục</b>, <b>Ngày sửa</b> hoặc <b>Loại</b> để sắp xếp, bấm lại để đảo
+            chiều. Cột Ngày sửa bấm lần đầu là file mới sửa gần nhất lên trên. Hàng đợi in cũng sắp được theo các cột
+            này (đổi luôn thứ tự in).</li>
         </ul>
         <figure class="shot">
           <img src="guide/3-tim-va-them.jpg" alt="Tìm file và thêm vào hàng đợi" width="776" height="378" loading="lazy" />
@@ -260,13 +275,17 @@
           <li><b>Danh sách</b>: mọi file ở mọi tầng trong một danh sách. Cột <b>Thư mục</b> cho biết file nằm ở đâu.
             Gõ tên thư mục vào ô tìm là ra các file trong thư mục đó.</li>
           <li><b>Cây</b>: thư mục hiện dạng cây. Bấm vào dòng thư mục để mở hoặc gập (phím <kbd>→</kbd> mở,
-            <kbd>←</kbd> gập). Khi tìm, các thư mục có file khớp tự mở ra.</li>
+            <kbd>←</kbd> gập). Khi tìm, thư mục chứa file có tên khớp tự mở ra. Thư mục khớp nhờ chính tên của nó
+            (vd tìm "thuốc" thì cả thư mục "Thuốc" khớp) được tô vàng nhưng để gập, bấm mở mới xem; file khớp chỉ nhờ tên
+            thư mục được gom thành dòng <b>+ N file khác</b>, bấm vào để hiện, hoặc chọn dòng đó rồi bấm Thêm.</li>
           <li><b>Thư mục</b>: giống File Explorer, chỉ hiện thư mục con và file của thư mục đang xem.
             <ul>
               <li>Bấm đúp (hoặc <kbd>Enter</kbd>) vào thư mục để vào trong.</li>
               <li>Nút <b>↑</b> hoặc phím <kbd>Backspace</kbd> để ra thư mục cha. Bấm tên trên thanh đường dẫn để nhảy
                 về cấp đó.</li>
-              <li>Ô tìm chỉ tìm trong thư mục đang xem và các thư mục con của nó: ra cả thư mục lẫn file có tên khớp.</li>
+              <li>Ô tìm chỉ tìm trong thư mục đang xem và các thư mục con của nó: ra cả thư mục lẫn file có tên khớp.
+                Vào thư mục khác (hoặc ra thư mục cha) thì từ khoá vẫn giữ nguyên, kết quả đổi theo thư mục mới; muốn
+                xem mọi file trong thư mục thì xoá ô tìm (nút <b>×</b> hoặc <kbd>Esc</kbd>).</li>
               <li><b>Thêm tất cả</b> chỉ thêm các file đang thấy trong thư mục này, không gồm thư mục con.</li>
             </ul>
           </li>

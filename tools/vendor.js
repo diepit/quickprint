@@ -68,6 +68,7 @@ const icons = [
   'shield-check',
   'question',
   'list-bullets',
+  'text-aa',
   'tree-view',
 ];
 const symbols = icons.map(name => {

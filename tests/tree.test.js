@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { makeEntry } from '../js/catalog.js';
-import { breadcrumbs, browseRows, filesInDir, isInside, parentOf, treeRows } from '../js/tree.js';
+import { autoOpenDirs, breadcrumbs, browseRows, filesInDir, isInside, parentOf, treeRows } from '../js/tree.js';
 
 const entries = [
   makeEntry('a.pdf', null, 'Kho'),
@@ -52,4 +52,34 @@ test('đường dẫn và thư mục cha', () => {
   assert.equal(parentOf('Thuoc/Siro'), 'Thuoc');
   assert.equal(parentOf('Thuoc'), '');
   assert.ok(isInside('Thuoc/Siro', 'Thuoc') && !isInside('Thuoc2', 'Thuoc') && isInside('x', ''));
+});
+
+test('autoOpenDirs: mở đường tới file có tên khớp; thư mục khớp tên thì mở thư mục cha, chính nó để gập', () => {
+  const hits = [
+    makeEntry('Thuoc bo.pdf', null, 'K', 'Kho/Thuốc bổ'),
+    makeEntry('Siro.pdf', null, 'K', 'Thuốc/Siro ho'),
+    makeEntry('Phieu.pdf', null, 'K', 'Hồ sơ/Thuốc lẻ/Lô 2'),
+  ];
+  const nameMatches = entry => entry.name.toLowerCase().includes('thuoc');
+  const dirMatches = name => name.startsWith('Thuốc');
+  const open = autoOpenDirs(hits, nameMatches, dirMatches);
+  assert.deepEqual([...open].sort(), ['Hồ sơ', 'Kho', 'Kho/Thuốc bổ']);
+  // "Thuốc" (cấp 1) và "Hồ sơ/Thuốc lẻ" khớp tên nhưng vẫn gập; file trong đó không tự hiện ra.
+  assert.equal(open.has('Thuốc'), false);
+  assert.equal(open.has('Hồ sơ/Thuốc lẻ'), false);
+});
+
+test('treeRows với fileFilter: file bị lọc gom vào một dòng "+ N file khác" cuối thư mục', () => {
+  const entries = ['A x.pdf', 'B thuoc.pdf', 'C y.pdf'].map(name => makeEntry(name, null, 'K', 'Thuoc'));
+  const rows = treeRows(entries, () => true, entry => entry.name.includes('thuoc'));
+  assert.deepEqual(
+    rows.map(row => [row.type, row.entry?.name ?? row.path, row.count]),
+    [
+      ['dir', 'Thuoc', 3],
+      ['file', 'B thuoc', undefined],
+      ['more', 'Thuoc', 2],
+    ],
+  );
+  // Không lọc thì không có dòng "more".
+  assert.equal(treeRows(entries, () => true).some(row => row.type === 'more'), false);
 });

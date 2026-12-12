@@ -29,7 +29,7 @@ const buildTree = entries => {
  * Các dòng đang thấy của cây: `{ type: 'dir', path, name, depth, count, open }` và `{ type: 'file', entry, depth }`.
  * Thư mục đứng trước file (như File Explorer), thư mục sắp tự nhiên A→Z. `isOpen(path)` quyết định thư mục nào mở.
  */
-export const treeRows = (entries, isOpen) => {
+export const treeRows = (entries, isOpen, fileFilter = null) => {
   const rows = [];
   const walk = (node, depth) => {
     const dirs = [...node.dirs.values()].sort((a, b) => compareParts(a.key, b.key));
@@ -40,13 +40,53 @@ export const treeRows = (entries, isOpen) => {
         walk(dir, depth + 1);
       }
     }
-    for (const entry of node.files) {
+    // `fileFilter(entry, path)` (khi tìm): chỉ hiện một phần file của thư mục, phần còn lại gom vào một dòng
+    // "+ N file khác" để bấm hiện thêm.
+    const files = fileFilter ? node.files.filter(entry => fileFilter(entry, node.path)) : node.files;
+    for (const entry of files) {
       rows.push({ type: 'file', entry, depth });
+    }
+    if (files.length < node.files.length) {
+      rows.push({ type: 'more', path: node.path, depth, count: node.files.length - files.length });
     }
   };
   walk(buildTree(entries), 0);
 
   return rows;
+};
+
+/** `path` và mọi thư mục cha của nó (không gồm gốc ''). */
+const withAncestors = path => {
+  const paths = [];
+  for (let at = path; at !== ''; at = at.slice(0, Math.max(at.lastIndexOf('/'), 0))) {
+    paths.push(at);
+  }
+
+  return paths;
+};
+
+/**
+ * Kiểu Cây khi đang tìm: thư mục nào tự mở. Chỉ mở đường dẫn tới file có tên khớp (`nameMatches(entry)`), và tới
+ * thư mục có tên khớp (`dirMatches(tên)`) nhưng để chính thư mục đó gập: file bên trong khớp nhờ tên thư mục,
+ * mở hết ra sẽ thành một danh sách dài toàn file không có chữ nào được tô.
+ */
+export const autoOpenDirs = (hits, nameMatches, dirMatches) => {
+  const open = new Set();
+  const dirs = new Set();
+  for (const entry of hits) {
+    const paths = withAncestors(entry.dir);
+    paths.forEach(path => dirs.add(path));
+    if (nameMatches(entry)) {
+      paths.forEach(path => open.add(path));
+    }
+  }
+  for (const path of dirs) {
+    if (dirMatches(path.slice(path.lastIndexOf('/') + 1))) {
+      withAncestors(parentOf(path)).forEach(parent => open.add(parent));
+    }
+  }
+
+  return open;
 };
 
 /** Mọi file nằm trong thư mục `path`, kể cả thư mục con của nó. */

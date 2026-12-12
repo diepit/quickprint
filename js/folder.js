@@ -78,6 +78,27 @@ const PROGRESS_EVERY = 500;
 const SCAN_WIDTH = 8;
 
 /**
+ * Đọc ngày sửa của các file chưa có (`entry.modified`, ms). Cần mở từng file nên không làm lúc quét: thư mục lớn
+ * trên máy yếu/ổ mạng sẽ quét chậm hẳn đi. File không đọc được thì bỏ qua, để trống ngày.
+ */
+export const loadModified = async entries => {
+  const todo = entries.filter(entry => entry.modified === undefined);
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const entry = todo[next];
+      next += 1;
+      try {
+        entry.modified = (await entry.handle.getFile()).lastModified;
+      } catch {
+        entry.modified = null;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: SCAN_WIDTH }, worker));
+};
+
+/**
  * Mọi file hỗ trợ trong thư mục và các thư mục con, đã sắp theo tên.
  * Thư mục con không đọc được (bị khoá quyền, ổ mạng rớt giữa chừng) thì bỏ qua và đếm vào `skippedDirs`,
  * không làm hỏng cả lần quét. Chỉ lỗi ở chính thư mục đã chọn mới ném ra ngoài.

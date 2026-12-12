@@ -494,6 +494,76 @@ button.big .i {
   background: var(--surface);
 }
 
+/* Hàng tuỳ chọn tìm: Chính xác · loại file · ngày sửa. Màn hẹp thì tự xuống dòng. */
+.search-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.toggle,
+.filter-select {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.toggle .i {
+  width: 16px;
+  height: 16px;
+}
+
+.toggle:hover,
+.filter-select:hover {
+  color: var(--text);
+}
+
+/* Đang bật / đang lọc: tô màu nhấn để người dùng nhớ là kết quả đang bị thu hẹp. */
+.toggle[aria-pressed='true'],
+.filter-select.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.filter-select.active option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Màn hẹp (laptop 1366): nút Chính xác chỉ còn icon Aa (rê chuột xem chú thích) để cả hàng vừa một dòng. */
+@media (max-width: 1500px) {
+  .toggle-label {
+    display: none;
+  }
+}
+
+/* Màn thấp (laptop 1366×768): bỏ dòng gợi ý phím để bảng còn chỗ hiện vài dòng. */
+@media (max-height: 720px) {
+  .search-help {
+    display: none;
+  }
+
+  .search-tools {
+    margin-bottom: 8px;
+  }
+}
+
 .search-help {
   margin: 6px 2px 10px;
   overflow: hidden;
@@ -506,6 +576,7 @@ button.big .i {
 /* ---------- bảng ---------- */
 
 .table-wrap {
+  container-type: inline-size;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -586,6 +657,21 @@ button.big .i {
 
 .grid tbody tr.unchecked td:not(.col-check) {
   color: var(--faint);
+}
+
+/* Chữ khớp ô tìm. Màu vàng nhạt đọc được cả trên dòng đang chọn (nền xanh nhạt). */
+mark.hit {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: #fde68a;
+  color: inherit;
+}
+
+.col-date {
+  width: 128px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .col-kind {
@@ -745,6 +831,19 @@ button.big .i {
   transition: transform 0.12s;
 }
 
+/* Dòng "+ N file khác" của kiểu Cây khi tìm: thụt lề như file cùng cấp, chữ nhạt để không lẫn với file. */
+.grid td.tree-more {
+  padding-left: calc(30px + var(--depth, 0) * 18px);
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+  cursor: pointer;
+}
+
+.grid td.tree-more:hover {
+  color: var(--accent);
+}
+
 .dir-row[aria-expanded='true'] .caret {
   transform: rotate(90deg);
 }
@@ -804,6 +903,36 @@ button.big .i {
 
 .grid th.col-copies {
   text-align: center;
+}
+
+/* Khung hẹp (laptop màn nhỏ, khung xem trước đang mở): nhường chỗ cho cột Tên file. Bỏ giờ, thu nhỏ cột phụ;
+   hẹp hơn nữa thì bỏ cột Thư mục (rê chuột vào tên vẫn thấy đủ, kiểu Cây/Thư mục vẫn cho biết vị trí). */
+@container (max-width: 600px) {
+  .col-date {
+    width: 84px;
+  }
+
+  .col-date .time {
+    display: none;
+  }
+
+  .col-kind {
+    width: 44px;
+  }
+
+  .col-idx {
+    width: 32px;
+  }
+
+  .grid.has-dirs .col-dir {
+    width: 22%;
+  }
+}
+
+@container (max-width: 440px) {
+  .grid.has-dirs .col-dir {
+    display: none;
+  }
 }
 
 /* ---------- trạng thái trống ---------- */

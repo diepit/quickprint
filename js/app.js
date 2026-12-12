@@ -1,9 +1,19 @@
 // Nối giao diện với các phần logic: danh sách file + tìm kiếm | hàng đợi in | xem trước | in.
-import { fold, search, sortEntries } from './catalog.js';
+import {
+  SEARCH_SCOPES,
+  displayText,
+  firstSortDesc,
+  matchRanges,
+  rankByMatch,
+  search,
+  sortEntries,
+  textMatches,
+} from './catalog.js';
 import {
   folderPermission,
   forgetFolder,
   isFolderAccessSupported,
+  loadModified,
   loadSavedFolder,
   pickFolder,
   requestFolderPermission,
@@ -16,7 +26,7 @@ import { Preview } from './preview.js';
 import { JobError, PRINT_CHUNK, buildJob, splitIntoChunks } from './print-job.js';
 import { MAX_COPIES, PrintQueue } from './queue.js';
 import { RowSelection } from './selection.js';
-import { breadcrumbs, browseRows, filesInDir, isInside, parentOf, treeRows } from './tree.js';
+import { autoOpenDirs, breadcrumbs, browseRows, filesInDir, isInside, parentOf, treeRows } from './tree.js';
 
 // Giới hạn số dòng vẽ ra để máy yếu không bị khựng khi chưa gõ gì; gõ thêm để lọc.
 const MAX_ROWS = 200;
@@ -50,6 +60,15 @@ const state = {
   shown: [],
   sort: { column: 'name', desc: false },
   scanToken: 0,
+  /** Lời hứa đọc xong ngày sửa của thư mục đang mở (đọc ngầm sau khi quét). */
+  datesLoaded: Promise.resolve(),
+  /** Tìm chính xác: đúng dấu, đúng cụm, nguyên từ (nút "Chính xác" cạnh ô tìm). */
+  exact: localStorage.getItem('quickprint.exact') === '1',
+  /** Bộ lọc dưới ô tìm: 'all' | 'pdf' | 'image', và số ngày gần đây (0 = mọi ngày, 1 = hôm nay). */
+  kindFilter: 'all',
+  dateFilter: 0,
+  /** Tìm trong: 'all' (tên + thư mục), 'name' (chỉ tên file), 'dir' (chỉ thư mục). App nhớ lựa chọn. */
+  scope: SEARCH_SCOPES.includes(localStorage.getItem('quickprint.scope')) ? localStorage.getItem('quickprint.scope') : 'all',
   busy: false,
   searchTimer: 0,
   /** Khung xem trước đang ẩn, và file sẽ hiện khi mở lại khung. */
@@ -59,9 +78,11 @@ const state = {
   view: initialView(),
   /** Thư mục đang xem ở kiểu Thư mục, tính từ thư mục đã chọn ('' là chính nó). */
   cwd: '',
-  /** Kiểu Cây: các thư mục đang mở (khi không tìm) và đã gập tay (khi đang tìm). */
+  /** Kiểu Cây khi không tìm: các thư mục đang mở. */
   treeOpen: new Set(),
-  treeClosed: new Set(),
+  /** Kiểu Cây khi đang tìm: thư mục tự mở (xem autoOpenDirs), và thư mục người dùng tự mở/gập (path → mở?). */
+  treeAuto: new Set(),
+  treeToggled: new Map(),
   searching: false,
   lastQuery: '',
   dirClickAt: 0,
@@ -337,6 +358,18 @@ const startScan = async (handle, quiet = false) => {
     const skipped = skippedDirs.length > 0 ? ` Không đọc được ${skippedDirs.length} thư mục con.` : '';
     setStatus(`Đã quét ${entries.length} file.${skipped}`);
     refreshResults();
+    // Đọc ngày sửa ngầm sau khi đã hiện danh sách: không bắt người dùng chờ, xong thì điền vào cột Ngày sửa.
+    state.datesLoaded = loadModified(entries).then(() => {
+      if (token !== state.scanToken) {
+        return;
+      }
+      // Đang lọc theo ngày thì danh sách phải dựng lại (trước đó chưa biết file nào đủ mới).
+      if (state.dateFilter) {
+        refreshResults();
+      } else {
+        fillDates();
+      }
+    });
   } catch (error) {
     if (token !== state.scanToken) {
       return;
@@ -411,7 +444,85 @@ const closeFolder = async () => {
 
 // ---------- danh sách file & tìm kiếm ----------
 
-const COLUMN_TITLES = { name: 'Tên file', dir: 'Thư mục', kind: 'Loại' };
+const COLUMN_TITLES = { name: 'Tên file', dir: 'Thư mục', kind: 'Loại', modified: 'Ngày sửa' };
+
+const pad2 = value => String(value).padStart(2, '0');
+
+/** ['dd/mm/yyyy', 'hh:mm'] (vi-VN của Intl để giờ trước ngày, khó đọc khi dò cột); null khi chưa có ngày. */
+const dateParts = modified => {
+  if (!modified) {
+    return null;
+  }
+  const date = new Date(modified);
+
+  return [
+    `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()}`,
+    `${pad2(date.getHours())}:${pad2(date.getMinutes())}`,
+  ];
+};
+
+/** Giờ nằm trong span riêng để khung hẹp ẩn đi, chỉ giữ ngày (styles.css, @container). */
+const setDate = (cell, modified) => {
+  const parts = dateParts(modified);
+  if (!parts) {
+    cell.replaceChildren();
+    cell.title = '';
+
+    return;
+  }
+  const time = document.createElement('span');
+  time.className = 'time';
+  time.textContent = ` ${parts[1]}`;
+  cell.replaceChildren(parts[0], time);
+  cell.title = parts.join(' ');
+};
+
+const dateCell = entry => {
+  const cell = textCell('', 'col-date');
+  setDate(cell, entry?.modified);
+
+  return cell;
+};
+
+/** Ngày sửa đọc xong sau khi đã vẽ bảng: điền thẳng vào các ô, không vẽ lại (giữ nguyên dòng đang chọn). */
+const fillDates = () => {
+  state.shown.forEach((row, index) => {
+    const cell = row.type === 'file' ? $(`r-${index}`)?.querySelector('.col-date') : null;
+    if (cell) {
+      setDate(cell, row.entry.modified);
+    }
+  });
+  queue.items.forEach((item, index) => {
+    const cell = $(`q-${index}`)?.querySelector('.col-date');
+    if (cell) {
+      setDate(cell, item.entry.modified);
+    }
+  });
+};
+
+/** Sắp mặc định (Tên file A→Z): khi đang tìm thì xếp theo vị trí từ khoá trong tên thay vì theo tên. */
+const isDefaultSort = () => state.sort.column === 'name' && !state.sort.desc;
+
+const rankHits = (hits, query) => (query && isDefaultSort() ? rankByMatch(hits, query, state.exact) : hits);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const filtersActive = () => state.kindFilter !== 'all' || state.dateFilter > 0;
+
+/** File còn lại sau bộ lọc loại file / ngày sửa; mọi kiểu xem và ô tìm đều làm việc trên danh sách này. */
+const filteredEntries = () => {
+  if (!filtersActive()) {
+    return state.entries;
+  }
+  const { kindFilter, dateFilter } = state;
+  const since = dateFilter === 1 ? new Date().setHours(0, 0, 0, 0) : Date.now() - dateFilter * DAY_MS;
+
+  return state.entries.filter(
+    entry =>
+      (kindFilter === 'all' || (kindFilter === 'pdf') === (entry.ext === '.pdf')) &&
+      (dateFilter === 0 || (entry.modified ?? 0) >= since),
+  );
+};
 
 const updateResultHeadings = () => {
   for (const button of document.querySelectorAll('[data-sort]')) {
@@ -433,10 +544,18 @@ const hasSubfolders = () => state.entries.some(entry => entry.dir);
 const viewMode = () => (hasSubfolders() ? state.view : 'flat');
 
 /**
- * Khi đang tìm thì mọi thư mục chứa kết quả tự mở (để thấy ngay file khớp), người dùng vẫn gập lại được;
+ * Khi đang tìm thì thư mục dẫn tới file có tên khớp tự mở (để thấy ngay file khớp), người dùng vẫn mở/gập tay được;
  * khi không tìm thì thư mục gập sẵn, bấm mới mở.
  */
-const isDirOpen = path => (state.searching ? !state.treeClosed.has(path) : state.treeOpen.has(path));
+const isDirOpen = path =>
+  state.searching ? (state.treeToggled.get(path) ?? state.treeAuto.has(path)) : state.treeOpen.has(path);
+
+/** Tên có chữ nào được tô không (cùng quy tắc với tô sáng, theo phạm vi tìm đang chọn). */
+const hasHighlight = (text, field) => {
+  const scope = searchScope();
+
+  return (scope === 'all' || scope === field) && matchRanges(text, state.lastQuery, state.exact).length > 0;
+};
 
 const fileRow = (row, index, view) => {
   const { entry } = row;
@@ -447,8 +566,48 @@ const fileRow = (row, index, view) => {
   }
   // Kiểu Thư mục: cột Thư mục ghi đường dẫn tính từ thư mục đang xem.
   const dir = view === 'browse' ? relativeDir(entry.dir) : entry.dir;
+  fillHighlighted(name, entry.name, 'name');
+  const dirCell = textCell(dir, 'col-dir');
+  // Kiểu Thư mục: file chỉ khớp theo tên (thư mục khớp đã thành dòng riêng), không tô cột Thư mục.
+  if (view !== 'browse') {
+    fillHighlighted(dirCell, dir, 'dir');
+  }
 
-  return makeRow(`r-${index}`, [name, textCell(dir, 'col-dir'), textCell(entry.kind, 'col-kind')]);
+  return makeRow(`r-${index}`, [name, dirCell, dateCell(entry), textCell(entry.kind, 'col-kind')]);
+};
+
+/** Ghi `text` vào ô, tô sáng các đoạn khớp với ô tìm (không tìm thì để chữ thường). */
+/** Phạm vi tìm thật sự: thư mục không có thư mục con thì ô chọn bị ẩn, luôn là tìm theo tên. */
+const searchScope = () => (hasSubfolders() ? state.scope : 'all');
+
+/** `field`: 'name' (tên file) hoặc 'dir' (tên/đường dẫn thư mục); chỉ tô phần nằm trong phạm vi đang tìm. */
+const fillHighlighted = (element, original, field) => {
+  const scope = searchScope();
+  const inScope = scope === 'all' || scope === field;
+  const ranges = state.searching && inScope ? matchRanges(original, state.lastQuery, state.exact) : [];
+  if (ranges.length === 0) {
+    element.textContent = original;
+
+    return;
+  }
+  // Vị trí tô tính trên dạng NFC của tên (trông y hệt tên gốc).
+  const text = displayText(original);
+  const parts = [];
+  let at = 0;
+  for (const [start, end] of ranges) {
+    if (start > at) {
+      parts.push(text.slice(at, start));
+    }
+    const mark = document.createElement('mark');
+    mark.className = 'hit';
+    mark.textContent = text.slice(start, end);
+    parts.push(mark);
+    at = end;
+  }
+  if (at < text.length) {
+    parts.push(text.slice(at));
+  }
+  element.replaceChildren(...parts);
 };
 
 const relativeDir = dir => (state.cwd && isInside(dir, state.cwd) ? dir.slice(state.cwd.length + 1) : dir);
@@ -463,14 +622,14 @@ const dirRow = (row, index, view) => {
     '<svg class="i folder" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#folder" /></svg>';
   const label = document.createElement('span');
   label.className = 'dir-name';
-  label.textContent = row.name;
+  fillHighlighted(label, row.name, 'dir');
   const count = document.createElement('span');
   count.className = 'dir-count';
   count.textContent = `${row.count} file`;
   name.append(label, count);
   // Kiểu Thư mục khi tìm: thư mục khớp có thể nằm sâu, ghi thư mục cha của nó ở cột Thư mục.
   const where = view === 'browse' ? relativeDir(parentOf(row.path)) : '';
-  const element = makeRow(`r-${index}`, [name, textCell(where, 'col-dir'), textCell('', 'col-kind')]);
+  const element = makeRow(`r-${index}`, [name, textCell(where, 'col-dir'), dateCell(null), textCell('', 'col-kind')]);
   element.classList.add('dir-row');
   if (view === 'tree') {
     element.setAttribute('aria-expanded', String(row.open));
@@ -479,16 +638,39 @@ const dirRow = (row, index, view) => {
   return element;
 };
 
-/** Thư mục khớp ô tìm khi tìm ở kiểu Thư mục: mọi từ gõ vào đều có trong tên thư mục. */
-const folderMatcher = query => {
-  const words = fold(query).split(' ').filter(Boolean);
+/** Kiểu Cây khi tìm: dòng "+ N file khác" thay cho các file trong thư mục không có chữ khớp trong tên. */
+const moreRow = (row, index) => {
+  // Đủ 4 ô như dòng file (không colSpan: cột Thư mục có thể đang ẩn, ô trải cột ẩn làm lệch cả bảng).
+  const cell = textCell(`+ ${row.count} file khác (khớp theo tên thư mục)`, 'tree-more');
+  cell.title = 'Bấm để hiện các file này';
+  cell.style.setProperty('--depth', String(row.depth));
+  const element = makeRow(`r-${index}`, [cell, textCell('', 'col-dir'), dateCell(null), textCell('', 'col-kind')]);
+  element.classList.add('more-row');
 
-  return name => {
-    const text = fold(name);
-
-    return words.every(word => text.includes(word));
-  };
+  return element;
 };
+
+const rowElement = (row, index, view) => {
+  if (row.type === 'dir') {
+    return dirRow(row, index, view);
+  }
+
+  return row.type === 'more' ? moreRow(row, index) : fileRow(row, index, view);
+};
+
+/** Hiện nốt các file đang gom trong dòng "+ N file khác". */
+const showMore = index => {
+  const row = state.shown[index];
+  if (row?.type !== 'more') {
+    return;
+  }
+  state.treeToggled.set(row.path, true);
+  refreshResults();
+  results.set([index]);
+};
+
+/** Thư mục khớp ô tìm khi tìm ở kiểu Thư mục: cùng quy tắc với tên file (thường / chính xác, dấu phẩy là hoặc). */
+const folderMatcher = query => name => textMatches(name, query, state.exact);
 
 /** Các dòng cần vẽ theo kiểu xem; đồng thời đặt `state.hits` = các file mà "Thêm tất cả" sẽ thêm. */
 const buildRows = (view, query) => {
@@ -499,25 +681,45 @@ const buildRows = (view, query) => {
     }
     // Không tìm: "Thêm tất cả" chỉ lấy file đang thấy trong thư mục này (muốn lấy cả thư mục con thì chọn dòng
     // thư mục rồi bấm Thêm). Đang tìm: file khớp ở mọi tầng bên dưới, như ô tìm của Explorer.
-    state.hits = query
-      ? search(
-          state.entries.filter(entry => isInside(entry.dir, state.cwd)),
-          query,
-          { nameOnly: true },
-        )
-      : state.entries.filter(entry => entry.dir === state.cwd);
+    const pool = filteredEntries();
+    const scope = searchScope();
+    // Kiểu Thư mục khi tìm: thư mục khớp hiện thành dòng riêng, file khớp theo tên. "Chỉ thư mục" thì không hiện
+    // file (chọn dòng thư mục rồi bấm Thêm), "Chỉ tên file" thì không hiện dòng thư mục.
+    if (query) {
+      const files = scope === 'dir' ? [] : search(pool.filter(entry => isInside(entry.dir, state.cwd)), query, {
+        scope: 'name',
+        exact: state.exact,
+      });
+      state.hits = rankHits(files, query);
+    } else {
+      state.hits = pool.filter(entry => entry.dir === state.cwd);
+    }
+    const folders = query && scope !== 'name' ? folderMatcher(query) : null;
+    // "Chỉ tên file" khi tìm: không dòng thư mục nào khớp, nhưng vẫn phải ở chế độ tìm (file ở mọi tầng).
+    const matcher = query && scope === 'name' ? () => false : folders;
 
-    return browseRows(state.entries, state.hits, state.cwd, query ? folderMatcher(query) : null);
+    return browseRows(pool, state.hits, state.cwd, matcher);
   }
-  state.hits = search(state.entries, query);
+  state.hits = rankHits(search(filteredEntries(), query, { exact: state.exact, scope: searchScope() }), query);
   if (view === 'tree') {
-    return treeRows(state.hits, isDirOpen);
+    state.treeAuto = query
+      ? autoOpenDirs(state.hits, entry => hasHighlight(entry.name, 'name'), name => hasHighlight(name, 'dir'))
+      : new Set();
+
+    // Thư mục tự mở khi tìm chỉ hiện file có tên khớp (được tô); file khớp nhờ tên thư mục gom vào dòng
+    // "+ N file khác". Thư mục người dùng tự bấm mở thì hiện đủ.
+    const fileFilter = query
+      ? (entry, path) => state.treeToggled.get(path) === true || hasHighlight(entry.name, 'name')
+      : null;
+
+    return treeRows(state.hits, isDirOpen, fileFilter);
   }
 
   return state.hits.map(entry => ({ type: 'file', entry, depth: 0 }));
 };
 
 const renderCrumbs = view => {
+  renderPlaceholder();
   $('crumbs').hidden = view !== 'browse';
   if (view !== 'browse') {
     return;
@@ -543,6 +745,8 @@ const renderCrumbs = view => {
 
 const renderViewMode = () => {
   $('view-mode').hidden = !hasSubfolders();
+  // Không có thư mục con thì tìm theo thư mục chẳng có nghĩa gì.
+  $('scope').hidden = !hasSubfolders();
   for (const button of $('view-mode').querySelectorAll('[data-view]')) {
     button.setAttribute('aria-checked', String(button.dataset.view === state.view));
   }
@@ -552,9 +756,9 @@ const refreshResults = () => {
   clearTimeout(state.searchTimer);
   state.searchTimer = 0;
   const query = $('search').value.trim();
-  // Đổi từ khoá tìm thì quên các thư mục người dùng đã gập trong lần tìm trước.
+  // Đổi từ khoá tìm thì quên các thư mục người dùng đã mở/gập trong lần tìm trước.
   if (query !== state.lastQuery) {
-    state.treeClosed.clear();
+    state.treeToggled.clear();
     state.lastQuery = query;
   }
   state.searching = query !== '';
@@ -562,7 +766,7 @@ const refreshResults = () => {
   const allRows = buildRows(view, query);
   state.shown = allRows.slice(0, MAX_ROWS);
   const rows = state.shown.map((row, index) =>
-    row.type === 'dir' ? dirRow(row, index, view) : fileRow(row, index, view),
+    rowElement(row, index, view),
   );
   // Cột Thư mục: kiểu danh sách luôn cần; kiểu Cây thì cây đã cho thấy; kiểu Thư mục chỉ cần khi kết quả tìm nằm sâu.
   const dirSources = { flat: state.entries, tree: [], browse: state.searching ? state.entries : [] };
@@ -595,12 +799,39 @@ const resultsEmptyText = () => {
     return 'Thư mục này chưa có file PDF hoặc ảnh nào.';
   }
 
-  return `Không có file nào khớp "${$('search').value.trim()}".`;
+  const query = $('search').value.trim();
+  const inFolder = viewMode() === 'browse' && state.cwd !== '';
+  let reason = query ? `Không có file nào khớp "${query}".` : 'Không có file nào.';
+  if (query && inFolder) {
+    reason = `Không có file nào khớp "${query}" trong thư mục "${state.cwd}". Xoá ô tìm (Esc) để xem mọi file ở đây.`;
+  }
+  // Nhắc các tuỳ chọn đang thu hẹp kết quả, để người dùng không tưởng là file đã mất.
+  const notes = [
+    state.exact && query ? 'đang bật Tìm chính xác (đúng dấu, nguyên từ)' : '',
+    searchScope() !== 'all' && query ? `chỉ tìm trong ${searchScope() === 'name' ? 'tên file' : 'tên thư mục'}` : '',
+    filtersActive() ? 'đang lọc theo loại file / ngày sửa' : '',
+  ].filter(Boolean);
+
+  return notes.length > 0 ? `${reason} Lưu ý: ${notes.join(', ')}.` : reason;
 };
 
-/** Bấm tiêu đề cột: lần đầu A→Z, bấm lại cùng cột thì đảo Z→A. */
-const sortResults = column => {
-  state.sort = { column, desc: state.sort.column === column ? !state.sort.desc : false };
+/** Sắp theo ngày sửa cần đọc xong ngày của mọi file (thường đã xong ngầm từ lúc quét). */
+const waitForDates = async entries => {
+  if (entries.every(entry => entry.modified !== undefined)) {
+    return;
+  }
+  setStatus('Đang đọc ngày sửa của các file…');
+  await Promise.all([state.datesLoaded, loadModified(entries)]);
+  fillDates();
+  setStatus('');
+};
+
+/** Bấm tiêu đề cột: lần đầu A→Z (cột ngày: mới nhất trước), bấm lại cùng cột thì đảo chiều. */
+const sortResults = async column => {
+  if (column === 'modified') {
+    await waitForDates(state.entries);
+  }
+  state.sort = { column, desc: state.sort.column === column ? !state.sort.desc : firstSortDesc(column) };
   state.entries = sortEntries(state.entries, state.sort.column, state.sort.desc);
   updateResultHeadings();
   refreshResults();
@@ -651,6 +882,7 @@ const queueRow = (item, index) => {
     textCell(String(index + 1), 'col-idx'),
     textCell(item.entry.name),
     textCell(item.entry.dir, 'col-dir'),
+    dateCell(item.entry),
     textCell(item.entry.kind, 'col-kind'),
     textCell(String(item.copies), 'col-copies'),
   ]);
@@ -771,12 +1003,14 @@ const addMany = async entries => {
  * File bên trong một dòng thư mục khi bấm Thêm. Kiểu Cây lấy theo kết quả tìm (đúng những file đang thấy trong cây);
  * kiểu Thư mục thì thư mục khớp theo tên của chính nó, nên lấy mọi file bên trong.
  */
-const folderSource = () => (viewMode() === 'browse' ? state.entries : state.hits);
+const folderSource = () => (viewMode() === 'browse' ? filteredEntries() : state.hits);
 
-/** Kiểu Thư mục: vào thư mục `path`. Như Explorer, đổi thư mục thì xoá ô tìm; `focusPath` là dòng sẽ đứng sẵn. */
+/**
+ * Kiểu Thư mục: vào thư mục `path`; `focusPath` là dòng sẽ đứng sẵn. Giữ nguyên từ khoá: tìm tiếp, nhưng chỉ trong
+ * thư mục mới (muốn xem hết file thì xoá ô tìm).
+ */
 const enterDir = (path, focusPath = null) => {
   state.cwd = path;
-  $('search').value = '';
   refreshResults();
   const index = focusPath === null ? 0 : state.shown.findIndex(row => row.type === 'dir' && row.path === focusPath);
   if (state.shown.length > 0) {
@@ -793,6 +1027,18 @@ const leaveDir = () => {
   }
 };
 
+/** File ứng với một dòng: thư mục = mọi file (khớp ô tìm) bên trong; dòng "+ N file khác" = các file đang gom. */
+const rowFiles = row => {
+  if (row.type === 'dir') {
+    return filesInDir(folderSource(), row.path);
+  }
+  if (row.type === 'more') {
+    return state.hits.filter(entry => entry.dir === row.path && !hasHighlight(entry.name, 'name'));
+  }
+
+  return [row.entry];
+};
+
 /** Nút ➜ / Enter / bấm đúp: chuyển các dòng đang chọn bên danh sách file sang hàng đợi. */
 const addSelected = async () => {
   const rows = results.indexes().map(index => state.shown[index]);
@@ -804,7 +1050,7 @@ const addSelected = async () => {
   const dirs = rows.filter(row => row.type === 'dir');
   // Chọn dòng thư mục = lấy mọi file (khớp ô tìm) bên trong nó; Set để file vừa được chọn riêng vừa nằm trong thư mục chỉ tính một lần.
   const entries = [
-    ...new Set(rows.flatMap(row => (row.type === 'dir' ? filesInDir(folderSource(), row.path) : [row.entry]))),
+    ...new Set(rows.flatMap(row => rowFiles(row))),
   ];
   if (dirs.length > 0) {
     const where = dirs.length === 1 ? `thư mục "${dirs[0].path}"` : `${dirs.length} thư mục đã chọn`;
@@ -824,11 +1070,7 @@ const toggleDir = (index, open) => {
   }
   const opened = open ?? !row.open;
   if (state.searching) {
-    if (opened) {
-      state.treeClosed.delete(row.path);
-    } else {
-      state.treeClosed.add(row.path);
-    }
+    state.treeToggled.set(row.path, opened);
   } else if (opened) {
     state.treeOpen.add(row.path);
   } else {
@@ -845,6 +1087,11 @@ const activateResults = async () => {
   const row = indexes.length === 1 ? state.shown[indexes[0]] : null;
   if (row?.type === 'dir' && viewMode() === 'browse') {
     enterDir(row.path);
+
+    return;
+  }
+  if (row?.type === 'more') {
+    showMore(indexes[0]);
 
     return;
   }
@@ -936,12 +1183,23 @@ const clearQueue = async () => {
 };
 
 /** Bấm tiêu đề cột hàng đợi: sắp xếp thật (đổi thứ tự in), giữ nguyên các dòng đang chọn. */
-const sortQueue = column => {
+const sortDirectionText = (column, desc) => {
+  if (column === 'modified') {
+    return desc ? '(mới nhất trước)' : '(cũ nhất trước)';
+  }
+
+  return desc ? 'Z→A' : 'A→Z';
+};
+
+const sortQueue = async column => {
+  if (column === 'modified') {
+    await waitForDates(queue.items.map(item => item.entry));
+  }
   const selected = new Set(queueSelection.indexes().map(index => queue.items[index]));
   const { desc } = queue.sortBy(column);
   const rows = queue.items.flatMap((item, index) => (selected.has(item) ? [index] : []));
   renderQueue(rows);
-  setStatus(`Đã sắp xếp hàng đợi theo ${column === 'kind' ? 'loại file' : 'tên file'} ${desc ? 'Z→A' : 'A→Z'}.`);
+  setStatus(`Đã sắp xếp hàng đợi theo ${COLUMN_TITLES[column].toLowerCase()} ${sortDirectionText(column, desc)}.`);
 };
 
 const onQueueClick = event => {
@@ -1168,6 +1426,60 @@ const setView = view => {
   refreshResults();
 };
 
+const EXACT_KEY = 'quickprint.exact';
+
+/** Gợi ý trong ô tìm; ở kiểu Thư mục khi đã vào một thư mục thì nói rõ chỉ tìm trong thư mục đó. */
+const renderPlaceholder = () => {
+  const inFolder = viewMode() === 'browse' && state.cwd !== '';
+  if (inFolder) {
+    const name = state.cwd.slice(state.cwd.lastIndexOf('/') + 1);
+    $('search').placeholder = state.exact ? `Tìm chính xác trong "${name}"` : `Tìm trong thư mục "${name}"`;
+
+    return;
+  }
+  $('search').placeholder = state.exact ? 'Tìm chính xác: đúng dấu, đúng cụm từ' : 'Tìm theo tên file, không cần dấu';
+};
+
+const renderSearchTools = () => {
+  $('exact').setAttribute('aria-pressed', String(state.exact));
+  renderPlaceholder();
+  $('kind-filter').value = state.kindFilter;
+  $('kind-filter').classList.toggle('active', state.kindFilter !== 'all');
+  $('scope').value = state.scope;
+  $('scope').classList.toggle('active', state.scope !== 'all');
+  $('date-filter').value = String(state.dateFilter);
+  $('date-filter').classList.toggle('active', state.dateFilter > 0);
+};
+
+const bindSearchTools = () => {
+  $('exact').addEventListener('click', () => {
+    state.exact = !state.exact;
+    localStorage.setItem(EXACT_KEY, state.exact ? '1' : '0');
+    renderSearchTools();
+    refreshResults();
+  });
+  $('kind-filter').addEventListener('change', event => {
+    state.kindFilter = event.target.value;
+    renderSearchTools();
+    refreshResults();
+  });
+  $('scope').addEventListener('change', event => {
+    state.scope = event.target.value;
+    localStorage.setItem('quickprint.scope', state.scope);
+    renderSearchTools();
+    refreshResults();
+  });
+  $('date-filter').addEventListener('change', async event => {
+    const days = Number(event.target.value);
+    if (days > 0) {
+      await waitForDates(state.entries);
+    }
+    state.dateFilter = days;
+    renderSearchTools();
+    refreshResults();
+  });
+};
+
 const bindViews = () => {
   $('view-mode').addEventListener('click', event => {
     const button = event.target.closest('[data-view]');
@@ -1185,6 +1497,12 @@ const bindViews = () => {
   // Kiểu Cây: bấm một lần vào dòng thư mục là mở/gập (Ctrl/Shift+bấm thì chỉ chọn, để chọn nhiều thư mục).
   // Kiểu Thư mục thì như Explorer: bấm một lần chỉ chọn, bấm đúp mới vào.
   $('results').addEventListener('click', event => {
+    const more = event.target.closest('tr.more-row');
+    if (more && event.detail === 1 && !event.ctrlKey && !event.shiftKey) {
+      showMore(more.sectionRowIndex);
+
+      return;
+    }
     const row = event.target.closest('tr.dir-row');
     if (!row || viewMode() !== 'tree' || event.detail !== 1 || event.ctrlKey || event.shiftKey) {
       return;
@@ -1220,6 +1538,7 @@ const bind = (id, handler) => $(id).addEventListener('click', handler);
 
 const bindEvents = () => {
   bindViews();
+  bindSearchTools();
   $('duplex').addEventListener('change', event => setDuplex(event.target.checked));
   bind('choose-folder', chooseFolder);
   bind('rescan', rescan);
@@ -1348,6 +1667,7 @@ const main = async () => {
   setPreviewHidden(initialPreviewHidden());
   // Mặc định in 2 mặt (khách hàng in 2 mặt là chính); ai đã bỏ tick thì giữ theo lựa chọn đó.
   setDuplex(localStorage.getItem(DUPLEX_KEY) !== '0');
+  renderSearchTools();
   updateResultHeadings();
   refreshResults();
   renderQueue();

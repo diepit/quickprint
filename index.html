@@ -68,7 +68,29 @@
           <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#magnifying-glass" /></svg>
           <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Tìm theo tên file, không cần dấu" aria-label="Tìm file" aria-describedby="search-help" />
         </div>
-        <p id="search-help" class="search-help">Enter: chọn kết quả · Enter lần nữa: thêm vào hàng đợi · Esc: xoá ô tìm</p>
+        <div class="search-tools">
+          <button type="button" id="exact" class="toggle" aria-pressed="false" aria-label="Tìm chính xác" title="Bật: chỉ ra tên có đúng cụm đã gõ, đúng dấu, đứng thành từ riêng (530 không ra 5301 hay 2530)">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#text-aa" /></svg>
+            <span class="toggle-label">Chính xác</span>
+          </button>
+          <select id="scope" class="filter-select" aria-label="Tìm trong" title="Tìm trong tên file, tên thư mục, hoặc cả hai" hidden>
+            <option value="all">Tên + thư mục</option>
+            <option value="name">Chỉ tên file</option>
+            <option value="dir">Chỉ thư mục</option>
+          </select>
+          <select id="kind-filter" class="filter-select" aria-label="Lọc theo loại file" title="Lọc theo loại file">
+            <option value="all">Mọi loại</option>
+            <option value="pdf">Chỉ PDF</option>
+            <option value="image">Chỉ ảnh</option>
+          </select>
+          <select id="date-filter" class="filter-select" aria-label="Lọc theo ngày sửa" title="Lọc theo ngày sửa">
+            <option value="0">Mọi ngày</option>
+            <option value="1">Hôm nay</option>
+            <option value="7">7 ngày qua</option>
+            <option value="30">30 ngày qua</option>
+          </select>
+        </div>
+        <p id="search-help" class="search-help">Dấu phẩy: tìm một trong các từ (530, 612) · Enter: chọn kết quả · Enter lần nữa: thêm vào hàng đợi · Esc: xoá ô tìm</p>
         <div class="pane-head">
           <h2 id="results-title">Danh sách file</h2>
           <div class="view-mode" id="view-mode" role="radiogroup" aria-label="Kiểu xem" hidden>
@@ -102,6 +124,7 @@
               <tr>
                 <th><button type="button" class="sort" data-sort="name">Tên file</button></th>
                 <th class="col-dir"><button type="button" class="sort" data-sort="dir">Thư mục</button></th>
+                <th class="col-date"><button type="button" class="sort" data-sort="modified">Ngày sửa</button></th>
                 <th class="col-kind"><button type="button" class="sort" data-sort="kind">Loại</button></th>
               </tr>
             </thead>
@@ -140,6 +163,7 @@
                 <th class="col-idx">#</th>
                 <th><button type="button" class="sort" data-queue-sort="name">Tên file</button></th>
                 <th class="col-dir"><button type="button" class="sort" data-queue-sort="dir">Thư mục</button></th>
+                <th class="col-date"><button type="button" class="sort" data-queue-sort="modified">Ngày sửa</button></th>
                 <th class="col-kind"><button type="button" class="sort" data-queue-sort="kind">Loại</button></th>
                 <th class="col-copies">Bản</th>
               </tr>
