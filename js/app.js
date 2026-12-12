@@ -192,6 +192,16 @@ const textCell = (text, className) => {
   return cell;
 };
 
+/** Icon đầu ô tên theo loại file (PDF hay ảnh) để nhận ra loại ngay khi lướt danh sách. */
+const addFileIcon = (cell, entry) => {
+  const isPdf = entry.kind === 'PDF';
+  cell.insertAdjacentHTML(
+    'afterbegin',
+    `<svg class="i file-icon ${isPdf ? 'pdf' : 'image'}" aria-hidden="true">` +
+      `<use href="vendor/phosphor/sprite.svg#${isPdf ? 'file-pdf' : 'file-image'}" /></svg>`,
+  );
+};
+
 const preview = new Preview($('preview-canvas'), ({ title, pageLabel, error }) => {
   $('preview-title').textContent = title ? `Xem trước: ${title}` : 'Xem trước';
   $('page-label').textContent = pageLabel;
@@ -604,6 +614,7 @@ const fileRow = (row, index, view) => {
   // Kiểu Thư mục: cột Thư mục ghi đường dẫn tính từ thư mục đang xem.
   const dir = view === 'browse' ? relativeDir(entry.dir) : entry.dir;
   fillHighlighted(name, entry.name, 'name');
+  addFileIcon(name, entry);
   const dirCell = textCell(dir, 'col-dir');
   // Kiểu Thư mục: file chỉ khớp theo tên (thư mục khớp đã thành dòng riêng), không tô cột Thư mục.
   if (view !== 'browse') {
@@ -920,10 +931,12 @@ const queueRow = (item, index) => {
   checkbox.tabIndex = -1;
   checkbox.setAttribute('aria-label', `In ${item.entry.fileName}`);
   checkCell.append(checkbox);
+  const name = textCell(item.entry.name, 'col-name');
+  addFileIcon(name, item.entry);
   const row = makeRow(`q-${index}`, [
     checkCell,
     textCell(String(index + 1), 'col-idx'),
-    textCell(item.entry.name, 'col-name'),
+    name,
     textCell(item.entry.dir, 'col-dir'),
     dateCell(item.entry),
     textCell(item.entry.kind, 'col-kind'),

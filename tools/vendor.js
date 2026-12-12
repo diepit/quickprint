@@ -70,6 +70,8 @@ const icons = [
   'list-bullets',
   'text-aa',
   'tree-view',
+  'file-pdf',
+  'file-image',
 ];
 const symbols = icons.map(name => {
   const svg = readFileSync(join(nm, '@phosphor-icons/core/assets/regular', `${name}.svg`), 'utf8');

@@ -24,6 +24,7 @@
   --hover: #f1f4f9;
   --danger: #b42318;
   --danger-soft: #fdecea;
+  --file-image: #1f7a4d;
   --notice: #fff6dc;
   --notice-line: #ecd48f;
   --preview-bg: #e6e9ee;
@@ -54,6 +55,7 @@
     --hover: #272b32;
     --danger: #f0857a;
     --danger-soft: #3a2222;
+    --file-image: #5cc48d;
     --notice: #33301f;
     --notice-line: #5c5530;
     --preview-bg: #111316;
@@ -650,6 +652,25 @@ button.big .i {
   line-height: 1.35;
   overflow-wrap: anywhere;
   white-space: normal;
+  /* Chừa chỗ cho icon loại file: tên dài xuống dòng vẫn thẳng hàng sau icon, không chui xuống dưới icon. */
+  padding-left: 32px;
+}
+
+/* float (không inline): tên dài không có dấu cách sẽ không bị ngắt dòng ngay sau icon, để icon đứng trơ một dòng. */
+.file-icon {
+  float: left;
+  width: 16px;
+  height: 16px;
+  margin: 1px 6px 0 -22px;
+}
+
+/* Màu theo loại (PDF đỏ, ảnh xanh lá) để phân biệt cả khi không đọc chữ; vẫn kèm cột Loại cho rõ. */
+.file-icon.pdf {
+  color: var(--danger);
+}
+
+.file-icon.image {
+  color: var(--file-image);
 }
 
 /* Kẻ mờ giữa các dòng (không kẻ trên dòng đầu): tên dài xuống nhiều dòng vẫn thấy rõ đâu là một file. */
@@ -827,9 +848,9 @@ mark.hit {
   padding-left: calc(10px + var(--depth, 0) * 18px);
 }
 
-/* File thụt thêm bằng bề rộng mũi tên để thẳng hàng với icon thư mục cùng cấp. */
+/* File thụt thêm bằng bề rộng mũi tên để icon file thẳng hàng với icon thư mục cùng cấp (cộng 22px chỗ icon). */
 .grid td.tree-file {
-  padding-left: calc(30px + var(--depth, 0) * 18px);
+  padding-left: calc(52px + var(--depth, 0) * 18px);
 }
 
 .tree-dir {
