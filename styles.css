@@ -25,6 +25,7 @@
   --danger: #b42318;
   --danger-soft: #fdecea;
   --file-image: #1f7a4d;
+  --warn-text: #8a5300;
   --notice: #fff6dc;
   --notice-line: #ecd48f;
   --preview-bg: #e6e9ee;
@@ -56,6 +57,7 @@
     --danger: #f0857a;
     --danger-soft: #3a2222;
     --file-image: #5cc48d;
+    --warn-text: #f2c063;
     --notice: #33301f;
     --notice-line: #5c5530;
     --preview-bg: #111316;
@@ -1351,4 +1353,227 @@ dialog::backdrop {
 
 [hidden] {
   display: none !important;
+}
+
+/* ---------- tìm theo phiếu xuất kho ---------- */
+
+/* Đẩy sang mép phải hàng công cụ tìm: là cách tìm khác hẳn (theo ảnh phiếu), không phải một bộ lọc. */
+.slip-open {
+  height: 32px;
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.slip-open .i {
+  width: 16px;
+  height: 16px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Bảng phiếu dài (30+ dòng) và cột file rộng: hộp thoại gần hết màn hình, chỉ bảng cuộn. */
+#slip {
+  width: min(1180px, 96vw);
+  max-width: none;
+  max-height: 92vh;
+  padding: 20px 24px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#slip[open] {
+  display: flex;
+}
+
+#slip.dragging {
+  outline: 3px dashed var(--accent);
+  outline-offset: -8px;
+}
+
+.slip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.slip-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.slip-pick {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.slip-pick p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.slip-pick button {
+  flex: none;
+}
+
+#slip .muted {
+  color: var(--muted);
+}
+
+.slip-progress,
+.slip-summary {
+  margin: 0;
+  font-size: 13px;
+}
+
+.slip-progress {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.slip-status {
+  display: grid;
+  gap: 6px;
+}
+
+.slip-status[hidden],
+.slip-status progress[hidden] {
+  display: none;
+}
+
+/* Thanh tiến độ mảnh, cùng màu nhấn; chưa biết % (đang khởi động) thì trình duyệt tự cho chạy qua lại. */
+.slip-status progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+
+.slip-summary {
+  font-weight: 600;
+}
+
+.slip-summary.bad {
+  color: var(--danger);
+}
+
+.slip-table-wrap {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.slip-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.slip-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+}
+
+.slip-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+/* Dòng không tìm thấy file: nền đỏ nhạt cho dễ thấy khi lướt cả phiếu. */
+.slip-table tr.missing td {
+  background: var(--danger-soft);
+}
+
+.slip-stt {
+  width: 36px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.slip-name {
+  width: 22%;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.slip-table input[type='text'] {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.slip-table input.slip-code {
+  width: 80px;
+}
+
+.slip-table input.slip-lot {
+  width: 150px;
+}
+
+.slip-files {
+  display: grid;
+  gap: 2px;
+  min-width: 240px;
+}
+
+.slip-file {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.slip-file input {
+  flex: none;
+  transform: translateY(2px);
+}
+
+.slip-dir {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.slip-note {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.slip-note.warn {
+  color: var(--warn-text);
+}
+
+.slip-note.bad {
+  color: var(--danger);
+}
+
+.slip-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }

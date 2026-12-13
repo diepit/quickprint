@@ -29,6 +29,17 @@ const files = [
   // UTIF cần pako để giải nén TIFF nén Deflate.
   ['pako/dist/pako_inflate.min.js', 'utif/pako_inflate.min.js'],
   ['pako/LICENSE', 'utif/pako-LICENSE'],
+  // Tesseract đọc chữ trong ảnh phiếu xuất kho, chạy ngay trong trình duyệt (ảnh không gửi đi đâu).
+  // Lõi có 3 bản cho 3 đời CPU; trình duyệt tự chọn và chỉ tải 1 bản (~4 MB), chỉ khi dùng tính năng này.
+  ['tesseract.js/dist/tesseract.esm.min.js', 'tesseract/tesseract.esm.min.js'],
+  ['tesseract.js/dist/worker.min.js', 'tesseract/worker.min.js'],
+  ['tesseract.js/LICENSE.md', 'tesseract/LICENSE.md'],
+  ['tesseract.js-core/tesseract-core-lstm.wasm.js', 'tesseract/core/tesseract-core-lstm.wasm.js'],
+  ['tesseract.js-core/tesseract-core-simd-lstm.wasm.js', 'tesseract/core/tesseract-core-simd-lstm.wasm.js'],
+  ['tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js', 'tesseract/core/tesseract-core-relaxedsimd-lstm.wasm.js'],
+  ['tesseract.js-core/LICENSE', 'tesseract/core/LICENSE'],
+  // Chữ tiếng Anh là đủ: chỉ cần đọc mã số và mã lô (chữ không dấu, số). Bản best_int: nhỏ (~3 MB) mà vẫn chính xác.
+  ['@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'tesseract/lang/eng.traineddata.gz'],
 ];
 
 rmSync(out, { recursive: true, force: true });
@@ -72,6 +83,8 @@ const icons = [
   'tree-view',
   'file-pdf',
   'file-image',
+  'receipt',
+  'upload-simple',
 ];
 const symbols = icons.map(name => {
   const svg = readFileSync(join(nm, '@phosphor-icons/core/assets/regular', `${name}.svg`), 'utf8');

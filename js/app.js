@@ -27,6 +27,7 @@ import { Preview } from './preview.js';
 import { JobError, PRINT_CHUNK, buildJob, splitIntoChunks } from './print-job.js';
 import { MAX_COPIES, MAX_QUEUE, PrintQueue } from './queue.js';
 import { RowSelection } from './selection.js';
+import { initSlipDialog } from './slip-dialog.js';
 import { autoOpenDirs, breadcrumbs, browseRows, filesInDir, isInside, parentOf, treeRows } from './tree.js';
 
 // Giới hạn số dòng vẽ ra để máy yếu không bị khựng khi chưa gõ gì; gõ thêm để lọc.
@@ -836,6 +837,7 @@ const refreshResults = () => {
   const addAllText = state.hits.length > 0 ? `Thêm tất cả ${state.hits.length} file` : 'Thêm tất cả';
   setLabel('add-all', `${addAllText} vào hàng đợi in`);
   $('add-all').disabled = state.hits.length === 0;
+  $('slip-open').disabled = state.entries.length === 0;
   $('results-empty').textContent = resultsEmptyText();
 };
 
@@ -1747,6 +1749,7 @@ const main = async () => {
     return;
   }
   bindEvents();
+  initSlipDialog({ getEntries: () => state.entries, addEntries: addMany, setStatus });
   setupInstall();
   setPreviewHidden(initialPreviewHidden());
   // Mặc định in 2 mặt (khách hàng in 2 mặt là chính); ai đã bỏ tick thì giữ theo lựa chọn đó.

@@ -89,6 +89,10 @@
             <option value="7">7 ngày qua</option>
             <option value="30">30 ngày qua</option>
           </select>
+          <button type="button" id="slip-open" class="soft slip-open" title="Chọn hoặc dán ảnh phiếu xuất kho: app đọc mã số, mã lô từng dòng rồi tìm file">
+            <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#receipt" /></svg>
+            <span class="label">Tìm theo phiếu</span>
+          </button>
         </div>
         <p id="search-help" class="search-help">Dấu phẩy: tìm một trong các từ (530, 612) · Enter: chọn kết quả · Enter lần nữa: thêm vào hàng đợi · Esc: xoá ô tìm</p>
         <div class="pane-head">
@@ -307,6 +311,55 @@
           <button type="submit" value="cancel">Huỷ</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="slip" aria-labelledby="slip-title">
+      <div class="slip-head">
+        <h2 id="slip-title">Tìm theo phiếu xuất kho</h2>
+        <button type="button" id="slip-close" class="ghost icon-only" title="Đóng" aria-label="Đóng">
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#x" /></svg>
+        </button>
+      </div>
+      <div class="slip-pick">
+        <button type="button" id="slip-choose" class="primary">
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#upload-simple" /></svg>
+          Chọn ảnh phiếu…
+        </button>
+        <input type="file" id="slip-file" accept="image/*" multiple hidden />
+        <p>
+          Hoặc kéo thả ảnh vào đây, hoặc dán ảnh (Ctrl+V). Phiếu nhiều trang: chọn nhiều ảnh cùng lúc.<br />
+          <span class="muted">Ảnh được đọc ngay trên máy này, không gửi đi đâu. App tìm file có tên chứa mã lô và 3 số cuối của mã số.</span>
+        </p>
+      </div>
+      <div id="slip-status" class="slip-status" hidden>
+        <p id="slip-progress" class="slip-progress" role="status"></p>
+        <progress id="slip-bar" max="1" aria-labelledby="slip-progress"></progress>
+      </div>
+      <p id="slip-summary" class="slip-summary" aria-live="polite"></p>
+      <div class="slip-table-wrap">
+        <table class="slip-table" id="slip-table" hidden>
+          <thead>
+            <tr>
+              <th>STT</th>
+              <th>Tên trên phiếu</th>
+              <th>Mã số</th>
+              <th>Mã lô</th>
+              <th>File tìm thấy</th>
+              <th><span class="sr-only">Bỏ dòng</span></th>
+            </tr>
+          </thead>
+          <tbody id="slip-rows"></tbody>
+        </table>
+      </div>
+      <div class="slip-foot">
+        <button type="button" id="slip-add-row" class="ghost">
+          <svg class="i" aria-hidden="true"><use href="vendor/phosphor/sprite.svg#plus" /></svg>
+          Thêm dòng
+        </button>
+        <button type="button" id="slip-clear" class="ghost">Xoá bảng</button>
+        <span class="spacer"></span>
+        <button type="button" id="slip-queue" class="primary" disabled>Thêm vào hàng đợi</button>
+      </div>
     </dialog>
 
     <dialog id="ask">
