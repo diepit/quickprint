@@ -206,7 +206,7 @@
       <section>
         <h2>2. Chọn thư mục tài liệu</h2>
         <ol>
-          <li>Bấm vào ô <b>Chọn thư mục tài liệu</b> ở trên cùng, chọn thư mục chứa file PDF hoặc ảnh.</li>
+          <li>Bấm vào ô <b>Chọn thư mục tài liệu</b> ở trên cùng, chọn thư mục chứa file PDF, Word (.docx) hoặc ảnh.</li>
           <li>Trình duyệt hỏi quyền xem file: bấm <b>Cho phép mỗi lần truy cập</b> (Allow on every visit) để lần sau
             khỏi hỏi lại. Nếu chỉ có nút <b>Cho phép</b> thì bấm nút đó.</li>
           <li>Lần sau mở app, nếu trình duyệt cần hỏi lại quyền, app hiện hộp <b>Mở lại thư mục</b>: bấm Mở lại.</li>
@@ -239,7 +239,7 @@
           <li>Nút <b>Chính xác</b> (biểu tượng <b>Aa</b>) cạnh ô tìm (bấm để bật/tắt, app nhớ lựa chọn): chỉ ra tên có <b>đúng cụm</b> đã gõ,
             <b>đúng dấu</b>, đứng thành <b>từ riêng</b>. Vd "530" ra "530-Siro", "L530" nhưng không ra "5301", "2530";
             "siro ho" không ra "Ho siro"; "thuốc" không ra "thuoc". Hoa thường và dấu - _ vẫn được bỏ qua.</li>
-          <li>Lọc nhanh: ô <b>Mọi loại</b> (chỉ PDF / chỉ ảnh), và ô <b>Mọi ngày</b> để chỉ hiện file sửa hôm nay,
+          <li>Lọc nhanh: ô <b>Mọi loại</b> (chỉ PDF / chỉ Word / chỉ ảnh), và ô <b>Mọi ngày</b> để chỉ hiện file sửa hôm nay,
             trong 7 hoặc 30 ngày qua. Bộ lọc áp dụng cho cả ô tìm, ba kiểu xem và nút Thêm tất cả. Nút và ô đang bật được tô
             màu; không thấy file nào thì xem lại các ô này.</li>
           <li><kbd>Enter</kbd> để nhảy xuống kết quả, <kbd>↑</kbd> <kbd>↓</kbd> chọn file, <kbd>Enter</kbd> lần nữa
@@ -393,6 +393,20 @@
             </figcaption>
           </figure>
         </div>
+      </section>
+
+      <section>
+        <h2>6b. File Word</h2>
+        <ul>
+          <li>File <b>.docx</b> tìm, xem trước, xếp hàng đợi và in chung với PDF, ảnh như bình thường.</li>
+          <li>Trình duyệt không có Word nên app <b>tự dựng lại trang</b>. Chữ, bảng, ảnh, đầu và chân trang giữ được, nhưng
+            chỗ ngắt trang, khung chữ, hình vẽ có thể khác bản mở bằng Word. <b>Xem trước rồi hãy in</b>; tài liệu cần đúng
+            từng li (hợp đồng, biểu mẫu nộp cơ quan) thì dùng Word lưu ra PDF rồi in file PDF.</li>
+          <li>Khung xem trước ghi <b>"Trang 1/3 (Word: 2)"</b> nghĩa là app dựng ra 3 trang còn Word ghi 2 trang: xem kỹ
+            từng trang trước khi in.</li>
+          <li>File <b>.doc</b> (Word 97-2003) vẫn hiện trong danh sách nhưng trình duyệt không đọc được. Mở bằng Word, chọn
+            <b>Lưu thành (Save As)</b> .docx hoặc PDF.</li>
+        </ul>
       </section>
 
       <section>

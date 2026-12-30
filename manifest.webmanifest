@@ -1,7 +1,7 @@
 {
   "name": "QuickPrint by Vanh",
   "short_name": "QuickPrint",
-  "description": "Tìm và in tài liệu PDF/ảnh hàng loạt từ một thư mục trên máy.",
+  "description": "Tìm và in tài liệu PDF/Word/ảnh hàng loạt từ một thư mục trên máy.",
   "lang": "vi",
   "start_url": "./",
   "scope": "./",

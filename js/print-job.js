@@ -1,7 +1,9 @@
 // Gộp các file đã tick thành một PDF khổ A4, giống app desktop: số bản thực hiện bằng cách lặp trang,
 // nên các bản của cùng một file ra liền nhau, đúng thứ tự trong hàng đợi.
-// Không phụ thuộc giao diện: chạy được cả trong Node để test. Hai việc cần canvas của trình duyệt được truyền vào:
-// `convertImage` (BMP/TIFF/JPG có cờ xoay → PNG) và `rasterizePdf` (PDF bị khoá quyền → ảnh từng trang).
+// Không phụ thuộc giao diện: chạy được cả trong Node để test. Các việc cần canvas của trình duyệt được truyền vào:
+// `convertImage` (BMP/TIFF/JPG có cờ xoay → PNG), `rasterizePdf` (PDF bị khoá quyền → ảnh từng trang)
+// và `rasterizeWord` (file Word → ảnh từng trang).
+import { fileType } from './catalog.js';
 import { once } from './lazy.js';
 
 // pdf-lib (~520 KB) chỉ được nạp khi in hoặc xem bản in lần đầu.
@@ -122,12 +124,8 @@ const appendImage = async (out, bytes, item, convertImage, endCopy) => {
   }
 };
 
-/** PDF bị khoá: in ảnh của từng trang (đã vẽ sẵn bằng pdf.js), mỗi trang nhúng một lần cho mọi bản. */
-const appendRasterized = async (out, bytes, item, rasterizePdf, endCopy) => {
-  if (!rasterizePdf) {
-    throw new Error('file PDF bị khoá (mật khẩu hoặc giới hạn quyền)');
-  }
-  const pages = await rasterizePdf(bytes);
+/** PDF bị khoá, file Word: in ảnh của từng trang ({ jpg, width, height }), mỗi trang nhúng một lần cho mọi bản. */
+const appendRasterized = async (out, pages, item, endCopy) => {
   const images = await Promise.all(pages.map(page => out.embedJpg(page.jpg)));
   for (let copy = 0; copy < item.copies; copy += 1) {
     pages.forEach((page, index) => {
@@ -145,7 +143,10 @@ const appendPdf = async (out, bytes, item, rasterizePdf, endCopy) => {
   if (source.isEncrypted) {
     // PDF chỉ khoá quyền (cấm sửa/chép, vẫn mở xem được) rất hay gặp ở biểu mẫu chính thức. pdf-lib không
     // giải mã được nên vẽ lại bằng pdf.js; file cần mật khẩu để mở thì pdf.js báo "file có mật khẩu".
-    await appendRasterized(out, bytes, item, rasterizePdf, endCopy);
+    if (!rasterizePdf) {
+      throw new Error('file PDF bị khoá (mật khẩu hoặc giới hạn quyền)');
+    }
+    await appendRasterized(out, await rasterizePdf(bytes), item, endCopy);
 
     return;
   }
@@ -166,7 +167,7 @@ const appendPdf = async (out, bytes, item, rasterizePdf, endCopy) => {
  * Trả về nội dung PDF đã gộp. File hỏng, có mật khẩu hay đã bị xoá đều được gom lại báo một lần theo tên,
  * thay vì dừng ở file lỗi đầu tiên. `duplex`: in 2 mặt, mỗi file (và mỗi bản của nó) bắt đầu ở tờ mới.
  */
-export const buildJob = async (items, { convertImage, rasterizePdf, duplex = false, title = 'QuickPrint' } = {}) => {
+export const buildJob = async (items, { convertImage, rasterizePdf, rasterizeWord, duplex = false, title = 'QuickPrint' } = {}) => {
   const { PDFDocument } = await loadPdfLib();
   const out = await PDFDocument.create();
   out.setTitle(title);
@@ -176,8 +177,11 @@ export const buildJob = async (items, { convertImage, rasterizePdf, duplex = fal
     try {
       const file = await item.entry.handle.getFile();
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (item.entry.ext === '.pdf') {
+      const type = fileType(item.entry.ext);
+      if (type === 'pdf') {
         await appendPdf(out, bytes, item, rasterizePdf, endCopy);
+      } else if (type === 'word') {
+        await appendRasterized(out, await rasterizeWord(bytes, item.entry.ext), item, endCopy);
       } else {
         await appendImage(out, bytes, item, convertImage, endCopy);
       }

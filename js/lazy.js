@@ -30,3 +30,14 @@ export const loadScript = url =>
     };
     document.head.append(script);
   });
+
+/** Tải một file chữ (mã nguồn thư viện chạy trong khung riêng). */
+export const fetchText = async url => {
+  const failed = `không tải được ${url.split('/').pop()}, kiểm tra kết nối mạng rồi thử lại`;
+  const response = await fetch(url).catch(() => null);
+  if (!response?.ok) {
+    throw new Error(failed);
+  }
+
+  return response.text();
+};

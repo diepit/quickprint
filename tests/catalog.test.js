@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  fileType,
   firstSortDesc,
   fold,
   isSupported,
@@ -38,9 +39,12 @@ test('sắp xếp tự nhiên: SP2 trước SP10, Z→A đảo ngược, theo Lo
   assert.deepEqual(names(sortEntries(entries, 'kind', false)), ['Ab.jpg', 'SP2.pdf', 'SP10.pdf', 'sp2.png']);
 });
 
-test('chỉ nhận đuôi PDF/ảnh, không phân biệt hoa thường', () => {
+test('chỉ nhận đuôi PDF/Word/ảnh, không phân biệt hoa thường', () => {
   assert.ok(isSupported('a.PDF') && isSupported('b.tiff') && isSupported('c.JPEG'));
-  assert.ok(!isSupported('d.docx') && !isSupported('pdf') && !isSupported('.pdf'));
+  assert.ok(isSupported('d.docx') && isSupported('d.DOC'));
+  // '~$…' là file khoá tạm Word tạo khi đang mở tài liệu.
+  assert.ok(!isSupported('~$d.docx') && !isSupported('d.xlsx'));
+  assert.ok(!isSupported('pdf') && !isSupported('.pdf'));
 });
 
 test('key gồm cả thư mục: cùng tên ở hai thư mục là hai file khác nhau', () => {
@@ -222,4 +226,8 @@ test('rankByMatch: xếp theo vị trí từ khoá (từng ký tự), cùng vị
     'Phieu mới.pdf',
     'Phieu cũ.pdf',
   ]);
+});
+
+test('fileType: nhóm theo đuôi file', () => {
+  assert.deepEqual(['.pdf', '.docx', '.doc', '.jpeg', '.tif'].map(fileType), ['pdf', 'word', 'word', 'image', 'image']);
 });

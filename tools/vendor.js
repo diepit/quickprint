@@ -29,6 +29,11 @@ const files = [
   // UTIF cần pako để giải nén TIFF nén Deflate.
   ['pako/dist/pako_inflate.min.js', 'utif/pako_inflate.min.js'],
   ['pako/LICENSE', 'utif/pako-LICENSE'],
+  // docx-preview (cần JSZip để giải nén) dựng file Word thành trang.
+  ['docx-preview/dist/docx-preview.min.js', 'docx/docx-preview.min.js'],
+  ['docx-preview/LICENSE', 'docx/LICENSE'],
+  ['jszip/dist/jszip.min.js', 'docx/jszip.min.js'],
+  ['jszip/LICENSE.markdown', 'docx/jszip-LICENSE.md'],
   // Tesseract đọc chữ trong ảnh phiếu xuất kho, chạy ngay trong trình duyệt (ảnh không gửi đi đâu).
   // Lõi có 3 bản cho 3 đời CPU; trình duyệt tự chọn và chỉ tải 1 bản (~4 MB), chỉ khi dùng tính năng này.
   ['tesseract.js/dist/tesseract.esm.min.js', 'tesseract/tesseract.esm.min.js'],
@@ -83,6 +88,7 @@ const icons = [
   'tree-view',
   'file-pdf',
   'file-image',
+  'file-doc',
   'receipt',
   'upload-simple',
 ];

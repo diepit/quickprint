@@ -1,7 +1,7 @@
 // Tìm file theo tên, không phân biệt dấu / hoa thường / dấu phân cách — cùng quy tắc với app desktop (app/catalog.py).
 // Không tách tên thành mã / tên / lô: format tên file chưa cố định, tìm trên cả tên là cách không bao giờ đoán sai.
 
-export const SUPPORTED_EXTENSIONS = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff']);
+export const SUPPORTED_EXTENSIONS = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff', '.docx', '.doc']);
 // '-', '_', '.', '/', dấu cách đều coi là khoảng trắng: gõ 'siro ho' vẫn khớp 'Siro-ho', 'Siro_ho' và 'Siro/ho'.
 const SEPARATORS = /[\s_\-./\\]+/g;
 const COMBINING_MARKS = /\p{M}/gu;
@@ -55,7 +55,17 @@ export const extensionOf = name => {
   return dot > 0 ? name.slice(dot).toLowerCase() : '';
 };
 
-export const isSupported = name => SUPPORTED_EXTENSIONS.has(extensionOf(name));
+/** '~$…' là file khoá tạm Word tạo ra khi đang mở tài liệu, không phải tài liệu. */
+export const isSupported = name => SUPPORTED_EXTENSIONS.has(extensionOf(name)) && !name.startsWith('~$');
+
+/** Nhóm loại file: 'pdf' | 'word' | 'image' (bộ lọc, icon, cách mở và in). */
+export const fileType = ext => {
+  if (ext === '.pdf') {
+    return 'pdf';
+  }
+
+  return ext === '.docx' || ext === '.doc' ? 'word' : 'image';
+};
 
 /**
  * `handle` là FileSystemFileHandle trên trình duyệt; trong test có thể là bất cứ thứ gì có getFile().

@@ -666,9 +666,13 @@ button.big .i {
   margin: 1px 6px 0 -22px;
 }
 
-/* Màu theo loại (PDF đỏ, ảnh xanh lá) để phân biệt cả khi không đọc chữ; vẫn kèm cột Loại cho rõ. */
+/* Màu theo loại (PDF đỏ, Word xanh dương, ảnh xanh lá) để phân biệt cả khi không đọc chữ; vẫn kèm cột Loại cho rõ. */
 .file-icon.pdf {
   color: var(--danger);
+}
+
+.file-icon.word {
+  color: var(--accent);
 }
 
 .file-icon.image {

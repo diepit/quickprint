@@ -2,6 +2,7 @@
 import {
   SEARCH_SCOPES,
   displayText,
+  fileType,
   firstSortDesc,
   matchRanges,
   nameHasMatch,
@@ -28,6 +29,7 @@ import { JobError, PRINT_CHUNK, buildJob, splitIntoChunks } from './print-job.js
 import { MAX_COPIES, MAX_QUEUE, PrintQueue } from './queue.js';
 import { RowSelection } from './selection.js';
 import { initSlipDialog } from './slip-dialog.js';
+import { rasterizeWord } from './word.js';
 import { autoOpenDirs, breadcrumbs, browseRows, filesInDir, isInside, parentOf, treeRows } from './tree.js';
 
 // Giới hạn số dòng vẽ ra để máy yếu không bị khựng khi chưa gõ gì; gõ thêm để lọc.
@@ -66,7 +68,7 @@ const state = {
   datesLoaded: Promise.resolve(),
   /** Tìm chính xác: đúng dấu, đúng cụm, nguyên từ (nút "Chính xác" cạnh ô tìm). */
   exact: localStorage.getItem('quickprint.exact') === '1',
-  /** Bộ lọc dưới ô tìm: 'all' | 'pdf' | 'image', và số ngày gần đây (0 = mọi ngày, 1 = hôm nay). */
+  /** Bộ lọc dưới ô tìm: 'all' | 'pdf' | 'word' | 'image', và số ngày gần đây (0 = mọi ngày, 1 = hôm nay). */
   kindFilter: 'all',
   dateFilter: 0,
   /** Tìm trong: 'all' (tên + thư mục), 'name' (chỉ tên file), 'dir' (chỉ thư mục). App nhớ lựa chọn. */
@@ -193,13 +195,15 @@ const textCell = (text, className) => {
   return cell;
 };
 
-/** Icon đầu ô tên theo loại file (PDF hay ảnh) để nhận ra loại ngay khi lướt danh sách. */
+const FILE_ICONS = { pdf: 'file-pdf', word: 'file-doc', image: 'file-image' };
+
+/** Icon đầu ô tên theo loại file (PDF, Word hay ảnh) để nhận ra loại ngay khi lướt danh sách. */
 const addFileIcon = (cell, entry) => {
-  const isPdf = entry.kind === 'PDF';
+  const type = fileType(entry.ext);
   cell.insertAdjacentHTML(
     'afterbegin',
-    `<svg class="i file-icon ${isPdf ? 'pdf' : 'image'}" aria-hidden="true">` +
-      `<use href="vendor/phosphor/sprite.svg#${isPdf ? 'file-pdf' : 'file-image'}" /></svg>`,
+    `<svg class="i file-icon ${type}" aria-hidden="true">` +
+      `<use href="vendor/phosphor/sprite.svg#${FILE_ICONS[type]}" /></svg>`,
   );
 };
 
@@ -552,7 +556,7 @@ const filteredEntries = () => {
 
   return state.entries.filter(
     entry =>
-      (kindFilter === 'all' || (kindFilter === 'pdf') === (entry.ext === '.pdf')) &&
+      (kindFilter === 'all' || kindFilter === fileType(entry.ext)) &&
       (dateFilter === 0 || (entry.modified ?? 0) >= since),
   );
 };
@@ -849,7 +853,7 @@ const resultsEmptyText = () => {
     return state.folderNote;
   }
   if (state.entries.length === 0) {
-    return 'Thư mục này chưa có file PDF hoặc ảnh nào.';
+    return 'Thư mục này chưa có file PDF, Word hoặc ảnh nào.';
   }
 
   const query = $('search').value.trim();
@@ -1363,6 +1367,7 @@ const reviewJob = async () => {
     const bytes = await buildJob(items, {
       convertImage: convertToPng,
       rasterizePdf,
+      rasterizeWord,
       duplex: state.duplex,
       title: jobTitle(items.length, ''),
     });
@@ -1404,6 +1409,7 @@ const printChunk = async index => {
     bytes = await buildJob(run.chunks[index], {
       convertImage: convertToPng,
       rasterizePdf,
+      rasterizeWord,
       duplex: state.duplex,
       title: jobTitle(run.items, total > 1 ? ` phần ${index + 1}-${total}` : ''),
     });

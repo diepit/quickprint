@@ -1,10 +1,23 @@
-// Khung xem trước: vẽ một trang PDF hoặc một ảnh vừa khít khung, có chuyển trang.
+// Khung xem trước: vẽ một trang PDF, một trang Word hoặc một ảnh vừa khít khung, có chuyển trang.
+import { fileType } from './catalog.js';
 import { loadImage } from './images.js';
 import { closePdf, isPasswordError, openPdf } from './pdfjs-setup.js';
+import { openWord } from './word.js';
 
 const PADDING = 8; // px quanh trang, để thấy rõ mép giấy
 
-/** Tài liệu PDF hoặc ảnh: giải phóng bộ nhớ khi chuyển sang file khác (máy yếu, xem hàng trăm file liền). */
+/** Mở file theo loại: PDFDocumentProxy, tài liệu Word (xem openWord) hoặc ImageBitmap. */
+const openSource = async (file, ext) => {
+  const type = fileType(ext);
+  if (type === 'image') {
+    return loadImage(file, ext);
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+
+  return type === 'pdf' ? openPdf(bytes) : openWord(bytes, ext);
+};
+
+/** Tài liệu PDF, Word hoặc ảnh: giải phóng bộ nhớ khi chuyển sang file khác (máy yếu, xem hàng trăm file liền). */
 const releaseSource = source => {
   if (source?.numPages) {
     closePdf(source);
@@ -19,7 +32,7 @@ export class Preview {
   count = 0;
   #canvas;
   #onState;
-  #source = null; // PDFDocumentProxy hoặc ImageBitmap của file đang xem
+  #source = null; // kết quả của openSource cho file đang xem
   #token = 0;
   #resizeTimer = 0;
   #renderTask = null;
@@ -47,8 +60,7 @@ export class Preview {
     this.#onState({ title: entry.fileName, pageLabel: 'Đang mở…', error: null });
     try {
       const file = await entry.handle.getFile();
-      const source =
-        entry.ext === '.pdf' ? await openPdf(new Uint8Array(await file.arrayBuffer())) : await loadImage(file, entry.ext);
+      const source = await openSource(file, entry.ext);
       // Người dùng đã chọn file khác trong lúc đang mở: bỏ kết quả cũ.
       if (token !== this.#token) {
         releaseSource(source);
@@ -56,7 +68,7 @@ export class Preview {
         return;
       }
       this.#source = source;
-      this.count = source.numPages ?? 1;
+      this.count = source.numPages ?? source.pages?.length ?? 1;
       await this.#render();
     } catch (error) {
       if (token === this.#token) {
@@ -148,6 +160,12 @@ export class Preview {
           this.#renderTask = null;
         }
       }
+    } else if (source.pages) {
+      const page = source.pages[this.page];
+      const scale = Math.min(maxWidth / page.width, maxHeight / page.height);
+      source.draw(this.page, canvas, scale * ratio);
+      canvas.style.width = `${Math.floor(page.width * scale)}px`;
+      canvas.style.height = `${Math.floor(page.height * scale)}px`;
     } else {
       const scale = Math.min(maxWidth / source.width, maxHeight / source.height, 1);
       const width = Math.floor(source.width * scale);
@@ -160,9 +178,11 @@ export class Preview {
       context.drawImage(source, 0, 0, canvas.width, canvas.height);
     }
     if (token === this.#token) {
+      // Bản dựng ra số trang khác bản Word đã lưu: báo để người dùng xem kỹ trước khi in.
+      const differs = source.wordPages > 0 && source.wordPages !== this.count;
       this.#onState({
         title: this.entry.fileName,
-        pageLabel: `Trang ${this.page + 1}/${this.count}`,
+        pageLabel: `Trang ${this.page + 1}/${this.count}${differs ? ` (Word: ${source.wordPages})` : ''}`,
         error: null,
       });
     }
